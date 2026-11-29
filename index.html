@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bici Indoor · v204</title>
+<title>Bici Indoor · v205</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#273040;
@@ -120,7 +120,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Bici Indoor · v204</h1>
+  <h1>Bici Indoor · v205</h1>
   <p class="sub">Rodillo FE-C + recorrido o modo libre. Corré contra tu fantasma.</p>
 
   <!-- SETUP -->
@@ -785,6 +785,10 @@ function bigPersist(k,v){
     tx.onerror=tx.onabort=()=>{ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+((tx.error&&tx.error.message)||"error"),"#f85149"); } };
   }catch(e){ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+e.message,"#f85149"); } }
 }
+// v205: 🚁 el dron ya no se mete adentro del terreno (Hugo, 29-nov, captura de la Carrera Virtual en ruta: "en el modo dron a veces pasa
+//   por abajo de la superficie"). Solo cuidaba quedar más alto que el ciclista. Rutas: `dronAlto` (con `gT` del mundo) lo deja 3 m sobre el suelo
+//   donde está y con la vista despejada hasta lo que mira. Velódromo: `veloSuelo`/`veloDronLibre` (pista con peralte, baranda, tribunas, pared y techo).
+//   El suavizado del dron se reinicia si el reloj va para atrás o la posición deja de ser un número (en una prueba se disparaba a 1e119).
 // v204: 📷 las cinco vistas de Kayak Indoor (Trasera, Frontal, Alta, 1ª persona, Dron) en Bici, en vivo y en la Carrera Virtual (Hugo, 25-nov:
 //   "quisiera tener las vistas que tiene kayak indoor en carrera virtual. También en carrera virtual de bici" y "sí, también" en vivo).
 //   Rutas (GLR): el ciclista pasó a ser una función (`ciclista` en `mundo`) que dibuja a cualquiera en su lugar del camino (S.riders: {s,lat,color,crank});
@@ -3702,7 +3706,7 @@ function traza(key,bFn,eFn,Dend){
 // alejado a menos de 80 m (S.riders), y se aleja según la separación. Ojo y punto de mira suavizados (sin saltos al cambiar de toma).
 const DRON_TOMAS=[[Math.PI,9,3.2],[Math.PI*0.6,11,2.2],[Math.PI*0.85,24,15],[0.2,9,1.8],[-Math.PI*0.55,15,5.5]];
 let dronSm=null, lastProj=[];
-function camDron(S,at){
+function camDron(S,at,gH){
   const lerp=(a,b,t)=>a+(b-a)*t, tW=performance.now()/1000, DUR=11, TR=3.5, tt=tW/DUR, i=Math.floor(tt)%DRON_TOMAS.length, j=(i+1)%DRON_TOMAS.length, u=tt-Math.floor(tt);
   const x0=1-TR/DUR, su=u<x0?0:(u-x0)/(TR/DUR), sm=su*su*(3-2*su), A_=DRON_TOMAS[i], B_=DRON_TOMAS[j];
   const ang=lerp(A_[0]+.35*(u-.5),B_[0]-.175,sm); let dist=lerp(A_[1],B_[1],sm), alt=lerp(A_[2],B_[2],sm);
@@ -3712,12 +3716,24 @@ function camDron(S,at){
   const fw=[Math.sin(me.b),0,Math.cos(me.b)], rt=[Math.cos(me.b),0,-Math.sin(me.b)], ca=Math.cos(ang)*dist, sa=Math.sin(ang)*dist;
   let eye=[c[0]+fw[0]*ca+rt[0]*sa, c[1]+alt, c[2]+fw[2]*ca+rt[2]*sa], tgt=c;
   const now=performance.now();
-  if(!dronSm||now-dronSm.t>500||dronSm.k!==S.key||Math.hypot(eye[0]-dronSm.e[0],eye[2]-dronSm.e[2])>60) dronSm={e:eye.slice(),g:tgt.slice(),t:now,k:S.key};
+  if(!dronSm||now<dronSm.t||now-dronSm.t>500||!dronSm.e.every(isFinite)||dronSm.k!==S.key||Math.hypot(eye[0]-dronSm.e[0],eye[2]-dronSm.e[2])>60) dronSm={e:eye.slice(),g:tgt.slice(),t:now,k:S.key};
+  if(gH) eye[1]=dronAlto(eye,tgt,gH,me.y);   // v205: la toma pedida ya sale por encima del terreno
   const dt=Math.min(.2,(now-dronSm.t)/1000), ke=1-Math.exp(-dt/.22), kg=1-Math.exp(-dt/.35);
   for(let k=0;k<3;k++){ dronSm.e[k]=lerp(dronSm.e[k],eye[k],ke); dronSm.g[k]=lerp(dronSm.g[k],tgt[k],kg); } dronSm.t=now;
   // el mundo está relativo a la cámara y la cámara avanza con vos: el suavizado va en coordenadas relativas, así no queda atrás
   eye=dronSm.e.slice(); tgt=dronSm.g.slice(); eye[1]=Math.max(eye[1],me.y+.6);
+  if(gH){ eye[1]=dronAlto(eye,tgt,gH,me.y); dronSm.e[1]=eye[1]; }   // v205: y la suavizada también (si no, al pasar de una toma a otra podía cruzar un cerro)
   return {eye,tgt,fov:55};
+}
+// v205 (Hugo, 29-nov: "en el modo dron a veces pasa por abajo de la superficie"): el dron no se metía en cuenta el terreno, solo tu altura.
+// Altura mínima del dron: 3 m sobre el suelo donde está (más un poco por lo lejos, porque la grilla del suelo se hace más gruesa) y
+// que la línea hasta lo que mira pase al menos 1,5 m por encima del terreno (si un cerro tapa, sube hasta verte; tope 90 m sobre vos).
+function dronAlto(eye,tgt,gH,yMe){
+  const dx=tgt[0]-eye[0], dz=tgt[2]-eye[2], lejos=Math.hypot(dx,dz);
+  let y=Math.max(eye[1], gH(eye[0],eye[2])+3+lejos*.04);
+  for(let i=1;i<=9;i++){ const t=i/10, g=gH(eye[0]+dx*t,eye[2]+dz*t)+1.5;
+    const necesita=(g-tgt[1]*t)/(1-t); if(necesita>y) y=necesita; }
+  return Math.min(y,yMe+90);
 }
 function mundo(S){
   const {d,bFn,eFn,sc,gs,hz,crank}=S, LDm=S.land||null, ATR=(S.camMode===3||S.camMode===4)?140:16, BK=ATR===16?10:120, Ds=Math.max(0,Math.floor((d-ATR)/G)*G),   // v204: frontal y dron miran hacia atrás: el mundo arranca 140 m detrás
@@ -4189,7 +4205,7 @@ function mundo(S){
   const iC=Math.max(0,Math.min(N-1,Math.round((d-Ds)/G))); return {at,A,M,R,Sh,sun:sunV,luzK:(S.luz?LZ.k:1)*(hayInf?(1-.65*IT[iC]):1),camB:C.b,cam:(()=>{
     if(S.camMode===1){ const e0=at(-15), w=at(26); return {eye:[e0.x,e0.y+13,e0.z],tgt:[w.x,w.y,w.z],fov:55}; }          // v202: alta (como un dron, de atrás y de arriba)
     if(S.camMode===3){ const e0=at(6.5), w=at(0); return {eye:[e0.x,e0.y+1.7,e0.z],tgt:[w.x,w.y+.85,w.z],fov:55}; }        // v204: frontal (de frente, mirándote)
-    if(S.camMode===4) return camDron(S,at);                                                                                  // v204: dron (tomas que se encadenan, como Kayak)
+    if(S.camMode===4) return camDron(S,at,(x,z)=>gT(x,z,0).p[1]);                                                                                  // v204: dron (tomas que se encadenan, como Kayak)
     if(S.camMode===2){ const e=P3(0,1.62,.36), w=at(22); return {eye:e,tgt:[w.x,w.y+1.25,w.z],fov:68}; }                   // v202: primera persona (a la altura de los ojos)
     const e0=at(-4.6),w=at(16),w2=at(34),gr=(w2.y-e0.y)/38.6, ey=e0.y+2.15; return {eye:[e0.x,ey,e0.z],tgt:[w.x,ey+20.6*gr*.85-.5,w.z]};})(),fog:skyB,skyA,skyB,fogK:(sc.bruma||1)*(W?1+(wet?1.6+Math.min(2,W.lluvia*.5):0)+(W.nubes||0)/100*.35:1),W,TW};
 }
@@ -4497,6 +4513,27 @@ function riderFrame(p,L,sway){
   const Z=V.norm(V.sub(fw,V.mul(Y,V.dot(fw,Y)))),X=V.cross(Y,Z);
   return M4.basis(X,Y,Z,pos);
 }
+// v205: dónde hay superficie en el velódromo, en un punto (x,z): {piso, techo, Lmax}. L = metros afuera de la línea central del óvalo
+// (negativo = hacia la infield). Peralte de las curvas si está cerca de ellas (más alto = más seguro). Tribunas y techo como en buildWorld.
+function veloSuelo(x,z){
+  const ST=G.straight, ex=Math.max(0,Math.abs(x)-ST/2), L=Math.hypot(ex,z)-G.R, tb=Math.tan((Math.abs(x)>ST/2-10?42:13)*Math.PI/180);
+  const NR=ENV.indoor?15:12, LS=HW+1.2, RD=0.9, RH=0.55, H0=1.2, LW=LS+RD*NR, alto=2*HW*tb;
+  let piso;
+  if(L<-HW) piso=0; else if(L<=HW) piso=(L+HW)*tb; else if(L<LS) piso=alto+1.2;
+  else if(L<=LW) piso=alto+H0+RH*(Math.min(NR-1,Math.floor((L-LS)/RD))+1); else piso=ENV.indoor?99:8;
+  return {piso, techo:ENV.indoor?17-1.8:1e9, L, Lmax:ENV.indoor?LW-1:1e9};
+}
+// Si no hay lugar (arriba de la tribuna el techo está cerca, o hace falta subir más que el techo para ver), se acerca al ciclista de a poco.
+function veloDronLibre(eye,tgt){
+  let e=eye.slice(); const s0=veloSuelo(e[0],e[2]);
+  if(s0.L>s0.Lmax){ const ST=G.straight, cx=clamp(e[0],-ST/2,ST/2), dx=e[0]-cx, dz=e[2], r=Math.hypot(dx,dz)||1, k=(G.R+s0.Lmax)/r; e[0]=cx+dx*k; e[2]=dz*k; }   // no atravesar la pared
+  const alto=(p)=>{ const s=veloSuelo(p[0],p[2]); let y=Math.max(p[1],s.piso+2);
+    for(let i=1;i<=9;i++){ const t=i/10, q=veloSuelo(p[0]+(tgt[0]-p[0])*t,p[2]+(tgt[2]-p[2])*t), need=(q.piso+1-tgt[1]*t)/(1-t); if(need>y) y=need; }
+    return {y, ok:y<=s.techo, techo:s.techo}; };
+  let r=alto(e);
+  for(let k=0;k<12&&!r.ok;k++){ e=[e[0]+(tgt[0]-e[0])*.25,e[1]+(tgt[1]-e[1])*.25,e[2]+(tgt[2]-e[2])*.25]; r=alto(e); }
+  e[1]=Math.min(r.y,r.techo); return e;
+}
 // v204: 0 trasera, 1 alta, 2 primera persona, 3 frontal, 4 dron (las mismas cinco de Kayak Indoor; antes solo se usaba la trasera)
 let veloDronSm=null;
 function camera(pOwn,L,mode,riders){
@@ -4515,10 +4552,11 @@ function camera(pOwn,L,mode,riders){
     const fw=V.norm(V.sub(P(pOwn+1,L,0),P(pOwn-1,L,0))),rt=V.norm(V.cross(fw,[0,1,0]));
     eye=V.add(c,V.add(V.mul(fw,Math.cos(ang)*dist),V.add(V.mul(rt,Math.sin(ang)*dist),[0,alt,0])));tgt=c;
     const now=performance.now();
-    if(!veloDronSm||now-veloDronSm.t>500||V.len(V.sub(eye,veloDronSm.e))>60)veloDronSm={e:eye.slice(),g:tgt.slice(),t:now};
+    if(!veloDronSm||now<veloDronSm.t||now-veloDronSm.t>500||!veloDronSm.e.every(isFinite)||V.len(V.sub(eye,veloDronSm.e))>60)veloDronSm={e:eye.slice(),g:tgt.slice(),t:now};
     const dt=Math.min(0.2,(now-veloDronSm.t)/1000),ke=1-Math.exp(-dt/0.22),kg=1-Math.exp(-dt/0.35);
     for(let k=0;k<3;k++){veloDronSm.e[k]=lerp(veloDronSm.e[k],eye[k],ke);veloDronSm.g[k]=lerp(veloDronSm.g[k],tgt[k],kg);}veloDronSm.t=now;
     eye=veloDronSm.e.slice();tgt=veloDronSm.g.slice();
+    eye=veloDronLibre(eye,tgt);veloDronSm.e=eye.slice();   // v205: nunca dentro de la pista, las tribunas, la pared ni el techo
   }
   else{eye=P(pOwn-4.4,L,1.7);tgt=P(pOwn+9,L,1.0);upv=upB;}
   return {eye,tgt,up:upv};
