@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bici Indoor · v205</title>
+<title>Bici Indoor · v206</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#273040;
@@ -120,7 +120,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Bici Indoor · v205</h1>
+  <h1>Bici Indoor · v206</h1>
   <p class="sub">Rodillo FE-C + recorrido o modo libre. Corré contra tu fantasma.</p>
 
   <!-- SETUP -->
@@ -785,6 +785,10 @@ function bigPersist(k,v){
     tx.onerror=tx.onabort=()=>{ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+((tx.error&&tx.error.message)||"error"),"#f85149"); } };
   }catch(e){ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+e.message,"#f85149"); } }
 }
+// v206: 🏷️ carteles discretos (Hugo, 29-nov, captura de la Carrera Virtual con dron: "¿cómo podemos hacer para disfrutar más de ver a los
+//   ciclistas que la distancia que muestran los carteles?"; eligió "carteles chicos y discretos"). `glMarcas`: un puntito del color del corredor
+//   sobre la cabeza y la distancia (chica, sin fondo) solo en el más cercano. En la Carrera Virtual (ruta y velódromo, WebGL y 2D de respaldo) y en
+//   el fantasma en vivo (ahí solo el puntito: la distancia ya va en el cartel de arriba). Las flechas de los que quedan fuera de cuadro no cambian.
 // v205: 🚁 el dron ya no se mete adentro del terreno (Hugo, 29-nov, captura de la Carrera Virtual en ruta: "en el modo dron a veces pasa
 //   por abajo de la superficie"). Solo cuidaba quedar más alto que el ciclista. Rutas: `dronAlto` (con `gT` del mundo) lo deja 3 m sobre el suelo
 //   donde está y con la vista despejada hasta lo que mira. Velódromo: `veloSuelo`/`veloDronLibre` (pista con peralte, baranda, tribunas, pared y techo).
@@ -3562,9 +3566,18 @@ window.addEventListener("resize",()=>{ if(!$("perspCard").classList.contains("hi
 let velTrackLen=250, velEnv="velodromo";
 let roadDrawErrLogged=false;
 let glVivoFalla=false, glRepFalla=false;
-// v204: rótulo "+12 m" encima de un corredor de la ruta 3D (posición que devuelve GLR.proj())
-function glRotulo(ctx,p,txt,color){ if(!p) return; ctx.font="700 12px system-ui"; ctx.textAlign="center"; const tw=ctx.measureText(txt).width;
-  ctx.fillStyle="rgba(4,7,10,.72)"; ctx.fillRect(p.x-tw/2-4,p.y-14,tw+8,16); ctx.fillStyle=color; ctx.fillText(txt,p.x,p.y-2); ctx.textAlign="start"; }
+// v206: marcas discretas (Hugo, 29-nov: "¿cómo podemos hacer para disfrutar más de ver a los ciclistas que la distancia que muestran los carteles?").
+// Antes cada corredor llevaba un cartel oscuro con "+12 m" (se encimaban y tapaban a los ciclistas; la distancia ya está en Punteros). Ahora: un
+// puntito del color del corredor sobre la cabeza y la distancia, chica y sin fondo, solo en el más cercano. items: [{x,y,color,txt,gap}]
+function glMarcas(ctx,items){
+  const vis=items.filter(it=>it&&isFinite(it.x)&&isFinite(it.y)); if(!vis.length) return;
+  let cer=null; for(const it of vis) if(it.txt&&(!cer||Math.abs(it.gap)<Math.abs(cer.gap))) cer=it;
+  ctx.save();
+  for(const it of vis){ ctx.beginPath(); ctx.arc(it.x,it.y,3.6,0,7); ctx.fillStyle=it.color||"#9fb0c0"; ctx.fill(); ctx.lineWidth=1.2; ctx.strokeStyle="rgba(0,0,0,.55)"; ctx.stroke(); }
+  if(cer){ ctx.font="600 10px system-ui"; ctx.textAlign="left"; ctx.lineJoin="round"; ctx.lineWidth=3; ctx.strokeStyle="rgba(0,0,0,.7)";
+    ctx.strokeText(cer.txt,cer.x+7,cer.y+3.5); ctx.fillStyle="#e6edf3"; ctx.fillText(cer.txt,cer.x+7,cer.y+3.5); }
+  ctx.restore();
+}
 function drawRoad(){
   if(!roadCtx||roadCtx.w<10) fitRoad();
   if(!roadCtx||roadCtx.w<10) return;
@@ -3579,7 +3592,7 @@ function drawRoad(){
       const riders=ghost&&gGap>=-glCamAtrasM()?[{s:gGap,lat:1.1,color:"#9fb0c0",crank:ghostRoadCrank}]:[];
       if(GLR.draw(ctx,w,h,{key:"v|"+fname+"|"+total,d:dNow,bFn:bearingAt,eFn:eleAt,sc:sceneSuave(fname,dNow,sc),scFn:dd=>sceneAt(fname,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:roadCrank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,luz:ex.luz,wx:ex.wx,v:v,riders})){
         if(ghost){ const gap=Math.round(dNow-gNow), ahead=gap>=0;
-          if(riders.length) glRotulo(ctx,GLR.proj()[0],(gap>=0?"+":"")+gap+" m",gap<0?"#ff6b6b":"#3fb950");
+          if(riders.length){ const p=GLR.proj()[0]; if(p) glMarcas(ctx,[{x:p.x,y:p.y,color:"#9fb0c0",gap}]); }   // v206: solo el puntito (la distancia va arriba)
           const lbl=(ahead?"+":"−")+Math.abs(gap)+" m "+(ahead?"adelante":"atrás");
           ctx.font="700 15px system-ui"; ctx.textAlign="center"; const tw=ctx.measureText(lbl).width;
           ctx.fillStyle="rgba(4,7,10,.72)"; ctx.fillRect(w/2-tw/2-7,8,tw+14,24); ctx.fillStyle=ahead?"#3fb950":"#ff6b6b"; ctx.fillText(lbl,w/2,25); ctx.textAlign="start"; }
@@ -4688,11 +4701,10 @@ function glVeloSetting(){ try{ return localStorage.getItem(GL_KEY)||"gl_media"; 
 function glVeloEnv(e){ return e==="velodromo_open"?"open":"indoor"; }
 function glVeloWanted(){ const s=glVeloSetting(); if(s==="off") return false; GLV.setQuality(s.slice(3)); return GLV.ok(); }
 function glVeloOverlay(ctx,w,h,res){
-  let k=0;
+  let k=0; const marcas=[];
   res.racers.forEach((r,i)=>{ const q=res.others[i]; if(!q) return;
     if(q.vis){
-      if(r.label){ const x=q.x*w, ly=q.y*h-6; ctx.font="700 12px system-ui"; ctx.textAlign="center"; const tw=ctx.measureText(r.label).width;
-        ctx.fillStyle="rgba(4,7,10,.72)"; ctx.fillRect(x-tw/2-4,ly-12,tw+8,16); ctx.fillStyle=r.labelColor||"#fff"; ctx.fillText(r.label,x,ly); ctx.textAlign="start"; }
+      if(r.label) marcas.push({x:q.x*w,y:q.y*h-6,color:r.labelColor||r.color,txt:r.label,gap:r.gap});   // v206: puntito + distancia solo en el más cercano
     } else if(r.gap>0){
       const left=q.x<0.5, x=left?10:w-10, y=Math.max(44,Math.min(h-40,q.y*h))+(k++)*22, dir=left?-1:1;
       ctx.globalAlpha=0.9; ctx.fillStyle=r.color;
@@ -4701,6 +4713,7 @@ function glVeloOverlay(ctx,w,h,res){
       ctx.fillStyle="rgba(4,7,10,.72)"; const tw=ctx.measureText(txt).width; ctx.fillRect(left?x+8:x-8-tw-4,y-8,tw+4,15);
       ctx.fillStyle=r.color; ctx.fillText(txt,left?x+10:x-10,y+4); ctx.textAlign="start"; ctx.globalAlpha=1;
     } });
+  glMarcas(ctx,marcas);
 }
 // devuelve true si dibujó con WebGL (entonces NO hay que dibujar el mundo ni el ciclista en 2D)
 function glVeloDraw(c2d,ctx,w,h,st){
@@ -4790,6 +4803,7 @@ function v3World(trackLen,indoor){
 // opts: {trackLen, env, dOwn (distancia de la app), youS, camL, racers:[{gap,lane,crank,color,alpha,label,labelColor}]}
 // Dibuja el mundo y los demás ciclistas; tu propio ciclista lo dibuja quien llama, encima y sin inclinar.
 function drawVelodrome3D(ctx,w,h,o){
+  const marcas2d=[];   // v206
   const indoor=o.env!=="velodromo_open", W3=v3World(o.trackLen,indoor), g=W3.g, f=w*V3_FOV_K;
   const pOwn=(((o.dOwn%g.total)+g.total)%g.total)+g.straight;
   const zOwn=V3_SPRITE_K*f/o.youS, groundY=(h-6)+0.52*o.youS*WHEEL_H_SCALE;
@@ -4838,8 +4852,7 @@ function drawVelodrome3D(ctx,w,h,o){
       ctx.save(); ctx.translate(x,y); ctx.rotate(-leanG); ctx.translate(-x,-y);
       drawCyclistRear(ctx,x,gy,s,r.crank,r.color,r.alpha);
       ctx.restore();
-      if(r.label){ ctx.font="700 12px system-ui"; ctx.textAlign="center"; const ly=gy-s*3.3, tw=ctx.measureText(r.label).width;
-        ctx.fillStyle="rgba(4,7,10,.72)"; ctx.fillRect(x-tw/2-4,ly-12,tw+8,16); ctx.fillStyle=r.labelColor||"#fff"; ctx.fillText(r.label,x,ly); ctx.textAlign="start"; }
+      if(r.label) marcas2d.push({x,y:gy-s*3.3,color:r.labelColor||r.color,txt:r.label,gap:r.gap});   // v206: marcas discretas (se dibujan al final)
       continue; }
     const cpl=clip(it.c); if(cpl.length<3) continue;
     if(it.t===3){ const [x,y]=proj(cpl[0]); ctx.fillStyle="rgba(255,244,214,.16)"; ctx.beginPath(); ctx.arc(x,y,Math.max(2,2.5*f/cpl[0][2]),0,7); ctx.fill(); }
@@ -4859,6 +4872,7 @@ function drawVelodrome3D(ctx,w,h,o){
         if(gx>-rx&&gx<w+rx&&gy>-ry&&gy<h+ry){ ctx.save(); ctx.translate(gx,gy); ctx.scale(1,ry/rx); const g2=ctx.createRadialGradient(0,0,0,0,0,rx);
           g2.addColorStop(0,"rgba(255,236,190,"+(a*0.55).toFixed(3)+")"); g2.addColorStop(1,"rgba(255,230,180,0)"); ctx.fillStyle=g2; ctx.beginPath(); ctx.arc(0,0,rx,0,7); ctx.fill(); ctx.restore(); } } } }
     ctx.restore(); }
+  glMarcas(ctx,marcas2d);   // v206: dentro de la rotación de la cámara, como los carteles de antes
   ctx.restore();
   // rivales fuera de cuadro: flecha en el borde del lado donde están, con su brecha
   offscreen.forEach((o2,k)=>{ const x=o2.left?10:w-10, y=Math.max(44,Math.min(h-40,o2.y))+k*22, dir=o2.left?-1:1;
@@ -6116,7 +6130,7 @@ function drawRepRoad(st){
     const others=st.filter(x=>x.r!==camRacer&&x.d-camD>=-glCamAtrasM());
     const riders=others.map(x=>({s:x.d-camD,lat:1.1*laneSignFor(x.r),color:x.r.color,crank:x.r.crank}));
     if(GLR.draw(ctx,w,h,{key:"r|"+repRouteName+"|"+tot,d:camD,bFn:d=>bearingRoute(replayRoute,d),eFn:d=>eleRoute(replayRoute,d),sc:sceneSuave(repRouteName,camD,sc),scFn:dd=>sceneAt(repRouteName,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:camRacer.crank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,luz:ex.luz,riders,jersey:camRacer.color})){
-      const pr=GLR.proj(); others.forEach((x,i)=>{ const g=Math.round(x.d-camD); glRotulo(ctx,pr[i],(g>=0?"+":"")+g+" m",x.r.color); });
+      const pr=GLR.proj(); glMarcas(ctx,others.map((x,i)=>{ const p=pr[i]; if(!p) return null; const g=Math.round(x.d-camD); return {x:p.x,y:p.y,color:x.r.color,txt:(g>=0?"+":"")+g+" m",gap:g}; }));   // v206
       return; }
     if(!GLR.ok()) glRepFalla=true;
   }
