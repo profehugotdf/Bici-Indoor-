@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bici Indoor · v209</title>
+<title>Bici Indoor · v210</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#273040;
@@ -121,7 +121,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Bici Indoor · v209</h1>
+  <h1>Bici Indoor · v210</h1>
   <p class="sub">Rodillo FE-C + recorrido o modo libre. Corré contra tu fantasma.</p>
 
   <!-- SETUP -->
@@ -288,6 +288,7 @@
     <button class="full" id="routesBtn" style="margin-top:10px">Rutas guardadas</button>
     <button class="full" id="fitBtn" style="margin-top:10px">Fitting de la bici</button>
     <button class="full" id="replayBtn" style="margin-top:10px">Carrera virtual (replay)</button>
+    <button class="full" id="salaBtn" style="margin-top:10px">🌐 En vivo con otros (sala)</button>
   </div>
 
   <div class="card hidden" id="perspCard">
@@ -407,6 +408,45 @@
       <button class="primary full" id="routesBack" style="margin-top:12px">Volver</button>
     </div>
 
+    <!-- v210: 🌐 SALA EN VIVO: pedalear al mismo tiempo en la misma ruta, cada uno en su casa -->
+    <div class="card hidden" id="salaCard">
+      <h2>🌐 En vivo con otros</h2>
+      <div style="color:var(--dim);font-size:13px;margin-bottom:10px">Pedalean al mismo tiempo la misma ruta, cada uno con su rodillo. Cada uno ve a los demás en la vista 3D y en una tabla. Se comparte: posición, velocidad, potencia, cadencia y pulso, solo mientras dura la sala.</div>
+      <div id="salaFuera">
+        <div class="row"><label for="salaNombre">Tu nombre</label><input type="text" id="salaNombre" maxlength="24" placeholder="como te van a ver" style="max-width:60%"></div>
+        <details id="salaSrvBox" style="margin:8px 0">
+          <summary style="cursor:pointer;color:var(--dim);font-size:13px">Servidor de la sala</summary>
+          <div style="color:var(--dim);font-size:12px;margin:6px 0">Hace falta un servidor gratis en Cloudflare (lo arma una sola persona; las instrucciones están en la carpeta <b>sala</b> del repositorio). El que se une con una invitación no tiene que tocar nada: el link ya lo trae.</div>
+          <input type="text" id="salaSrv" placeholder="https://bici-sala.tu-usuario.workers.dev" style="width:100%">
+          <button class="full" id="salaProbar" style="margin-top:6px">Probar el servidor</button>
+        </details>
+        <div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:8px">
+          <div style="font-weight:600;margin-bottom:6px">Crear una sala con la ruta cargada</div>
+          <div id="salaRutaTx" style="color:var(--dim);font-size:13px;margin-bottom:6px"></div>
+          <div class="row"><label for="salaRebufo">Rebufo entre ustedes (ir pegado atrás cuesta menos)</label><input type="checkbox" id="salaRebufo"></div>
+          <button class="primary full" id="salaCrear" style="margin-top:6px">Crear sala</button>
+        </div>
+        <div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px">
+          <div style="font-weight:600;margin-bottom:6px">Unirme a una sala</div>
+          <div class="row"><input type="text" id="salaCodigo" placeholder="código (ej. K7PQ2)" maxlength="8" style="text-transform:uppercase;flex:1"><button id="salaUnir" class="primary" style="min-height:44px;padding:8px 16px">Unirme</button></div>
+        </div>
+      </div>
+      <div id="salaDentro" class="hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <div>Sala <b id="salaCod" style="font-size:22px;letter-spacing:2px"></b></div>
+          <button id="salaInvitar" style="min-height:40px;padding:8px 12px">📨 Invitar</button>
+        </div>
+        <div id="salaRutaDentro" style="color:var(--dim);font-size:13px;margin:6px 0"></div>
+        <div id="salaGente" style="margin:8px 0"></div>
+        <div id="salaCuenta" style="text-align:center;font-size:42px;font-weight:800;color:var(--acc);min-height:0"></div>
+        <div id="salaAviso" style="color:var(--dim);font-size:13px;margin:6px 0"></div>
+        <button class="primary full hidden" id="salaLargar" style="margin-top:6px">🏁 Largar (cuenta de 10 s para todos)</button>
+        <button class="full" id="salaSalir" style="margin-top:10px">Salir de la sala</button>
+      </div>
+      <div id="salaEstado" style="color:var(--dim);font-size:12px;margin-top:10px"></div>
+      <button class="primary full" id="salaBack" style="margin-top:12px">Volver</button>
+    </div>
+
     <div class="card hidden" id="sceneCard">
       <h2>Escenario de la ruta</h2>
       <div id="sceneRouteInfo" style="color:var(--dim);font-size:13px;margin-bottom:8px"></div>
@@ -512,6 +552,7 @@
     </div>
     <canvas id="road" height="240" class="hidden" style="margin-top:8px"></canvas>
     <div id="roadCams" class="hidden" style="display:flex;gap:6px;margin-top:6px"></div>
+    <div id="salaHud" class="hidden" style="margin-top:8px;font-size:14px;font-variant-numeric:tabular-nums"></div>
     <canvas id="prof" height="150" style="margin-top:12px"></canvas>
     <div id="zoomRow" style="display:none;justify-content:flex-end;margin-top:10px"></div>
     <canvas id="map" height="220" style="margin-top:8px"></canvas>
@@ -525,6 +566,7 @@
   <!-- SUMMARY -->
   <div class="card hidden summary" id="summary">
     <h2>Sesión terminada</h2>
+    <div id="salaRes" class="hidden" style="margin:8px 0 12px"></div>
     <div class="hud">
       <div class="tile"><div class="l">Tiempo</div><div class="v" id="sTime">—</div></div>
       <div class="tile"><div class="l">Distancia</div><div class="v" id="sDist">—</div><div class="u">km</div></div>
@@ -786,6 +828,11 @@ function bigPersist(k,v){
     tx.onerror=tx.onabort=()=>{ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+((tx.error&&tx.error.message)||"error"),"#f85149"); } };
   }catch(e){ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+e.message,"#f85149"); } }
 }
+// v210: 🌐 SALA EN VIVO (Hugo, 30-nov: "mi hermano que vive en Andorra quiere pedalear en simultáneo en el mismo recorrido… ¿se podría hacer una
+//   sesión en vivo? ¿con Cloudflare o algo por el estilo?", "¿y con tres o cuatro?", "pulso también"). Servidor en `sala/` (Cloudflare Worker + Durable
+//   Object, plan gratis; instrucciones en sala/LEEME.md). En la app: Más → En vivo con otros. El creador manda la ruta y larga con cuenta de 10 s (hora
+//   del servidor); hasta 10 por sala; los demás se ven en la vista 3D con su color y en una tabla (orden, distancia, W, pulso); rebufo entre ustedes
+//   si el creador lo eligió; invitación por link (#sala=CÓDIGO@servidor). Si se corta internet, la sesión propia sigue y se guarda igual.
 // v209: 🌊 mar lejano en la vista WebGL de rutas (Hugo, 30-nov, Carrera Virtual con dron en "Marina Ixtapa - Zihuatanejo": "en esa vista creo que
 //   debería verse mar", junto a la vista 3D de Rumbo con el mar). El `cost` de Rumbo llega hasta 180 m y el mar quedaba más lejos. Ahora, con el paisaje
 //   real prendido, se buscan las fotos satelitales a los costados (150 m a 3,5 km, cada 50 m; `marFn`, `marCalcular`) y donde hay mar la tierra baja de a
@@ -1398,12 +1445,11 @@ const CDA=()=>parseFloat($("cda").value)||0.32;
 const DRAFT_MAX=0.45, DRAFT_DECAY_M=9, DRAFT_RANGE_M=20;
 let lastDraftRed=0;
 function draftFactor(){
-  if(!$("draftOn") || !$("draftOn").checked){ lastDraftRed=0; return 1; }
-  if(!ghost || !ghost.samples || !ghost.samples.length){ lastDraftRed=0; return 1; }
-  const gap = distanceM - ghostDistAt(elapsed); // negativo = vas detrás del fantasma
-  if(gap>=0){ lastDraftRed=0; return 1; } // vas adelante o parejo: sin rebufo
-  const d=-gap;
-  if(d>DRAFT_RANGE_M){ lastDraftRed=0; return 1; }
+  // v210: además del fantasma, el ciclista de la sala que tenés más cerca adelante (si el que creó la sala prendió el rebufo)
+  let d=Infinity;
+  if($("draftOn")&&$("draftOn").checked&&ghost&&ghost.samples&&ghost.samples.length){ const gap=distanceM-ghostDistAt(elapsed); if(gap<0) d=-gap; } // negativo = vas detrás del fantasma
+  if(typeof salaEnCarrera==="function"&&salaEnCarrera()&&SALA.rebufo){ const g=salaAdelante(); if(g!=null&&g<d) d=g; }
+  if(!(d<=DRAFT_RANGE_M)){ lastDraftRed=0; return 1; }   // nadie adelante cerca (o vas adelante): sin rebufo
   const pct=(parseFloat($("draftPct")?.value)||100)/100;
   const red=Math.min(0.9, DRAFT_MAX*pct*Math.exp(-d/DRAFT_DECAY_M));
   lastDraftRed=red;
@@ -3665,12 +3711,16 @@ function drawRoad(){
     if(mode==="gpx"&&points.length&&glRutaOn()&&!glVivoFalla){   // v185: vista en vivo en WebGL. v204: también con el fantasma (antes volvía a la 2D)
       const sc=sceneAt(fname,dNow), ex=glRutaExtra(fname,sc), gGap=gNow-dNow;
       const riders=ghost&&gGap>=-glCamAtrasM()?[{s:gGap,lat:1.1,color:"#9fb0c0",crank:ghostRoadCrank}]:[];
+      // v210: los de la sala en vivo
+      const tN=performance.now(), dtS=SALA.tDraw?Math.min(.2,(tN-SALA.tDraw)/1000):0; SALA.tDraw=tN;
+      const salaR=salaEnCarrera()?salaRiders(dNow,dtS).filter(r=>r.s>=-glCamAtrasM()):[], nG=riders.length; riders.push(...salaR);
       if(GLR.draw(ctx,w,h,{key:"v|"+fname+"|"+total,d:dNow,bFn:bearingAt,eFn:eleAt,sc:sceneSuave(fname,dNow,sc),scFn:dd=>sceneAt(fname,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:roadCrank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,luz:ex.luz,wx:ex.wx,v:v,riders})){
         if(ghost){ const gap=Math.round(dNow-gNow), ahead=gap>=0;
-          if(riders.length){ const p=GLR.proj()[0]; if(p) glMarcas(ctx,[{x:p.x,y:p.y,color:"#9fb0c0",gap}]); }   // v206: solo el puntito (la distancia va arriba)
+          if(nG){ const p=GLR.proj()[0]; if(p) glMarcas(ctx,[{x:p.x,y:p.y,color:"#9fb0c0",gap}]); }   // v206: solo el puntito (la distancia va arriba)
           const lbl=(ahead?"+":"−")+Math.abs(gap)+" m "+(ahead?"adelante":"atrás");
           ctx.font="700 15px system-ui"; ctx.textAlign="center"; const tw=ctx.measureText(lbl).width;
           ctx.fillStyle="rgba(4,7,10,.72)"; ctx.fillRect(w/2-tw/2-7,8,tw+14,24); ctx.fillStyle=ahead?"#3fb950":"#ff6b6b"; ctx.fillText(lbl,w/2,25); ctx.textAlign="start"; }
+        if(salaR.length){ const pr=GLR.proj(); glMarcas(ctx,salaR.map((r,i)=>{ const p=pr[nG+i]; if(!p) return null; const g=Math.round(r.s); return {x:p.x,y:p.y,color:r.color,txt:r.nombre+" "+(g>=0?"+":"")+g+" m",gap:g}; })); }   // v210
         if(wxActivo()&&wxRelAhora){ const hz=Math.round(h*0.44); wxAire(ctx,w,h,hz,WX,wxRelAhora,performance.now()/1000,v); wxFlecha(ctx,w-36,ghost?66:36,WX,wxRelAhora); }
         roadDrawErrLogged=false; return; }
       if(!GLR.ok()) glVivoFalla=true; }
@@ -5522,6 +5572,7 @@ function finishRecovery(){
 }
 function finishRide(){
   state="finished";
+  try{ salaTermine(); }catch(e){ console.warn(e); log("🌐 Sala: "+e.message,"#f85149"); }   // v210
   stopRoad();
   try{localStorage.removeItem("bici_inprogress");}catch(_){}
   linkLost=false; if(linkTimer){clearTimeout(linkTimer);linkTimer=null;} releaseWake();
@@ -7639,10 +7690,195 @@ function navbArmar(cfg) {
 }
 /*NAVB-FIN*/
 
+/* ===================== v210: 🌐 SALA EN VIVO =====================
+   (Hugo, 30-nov: "mi hermano que vive en Andorra quiere pedalear en simultáneo en el mismo recorrido… ¿se podría hacer una sesión en vivo?
+   ¿con Cloudflare o algo así?" y después "¿y con tres o cuatro?" y "pulso también").
+   Un servidor chiquito en Cloudflare (carpeta `sala/` del repo: Worker + Durable Object) hace de relevo: cada uno manda una vez por segundo
+   su distancia, velocidad, potencia, cadencia y pulso, y la sala se lo pasa a los demás. Hasta 10 por sala. El que crea la sala manda la ruta
+   (GPX, escenario y paisaje real) y el que no la tiene la recibe; el creador larga con una cuenta de 10 s que ven todos a la vez (hora del servidor).
+   Los demás se ven en la vista 3D (WebGL) como ciclistas de colores, en una tabla debajo y, si el creador lo eligió, dan rebufo.
+   Lo propio nunca depende de la sala: si se corta internet seguís pedaleando y tu sesión se guarda como siempre.
+   Claves (chiquitas, en localStorage): bici_sala_srv (dirección del servidor), bici_sala_nombre, bici_sala_id (identificador al azar de este teléfono). */
+const SALA={ws:null, activa:false, srv:"", codigo:"", yo:"", creador:"", rebufo:false, ruta:null, rutaLocal:null, largada:null, off:0,
+  gente:[], pos:{}, estado:"", reintento:0, timer:null, envio:null, cuenta:null, enCarrera:false, largoYo:false, crear:null, tieneRuta:false, pidioRuta:false};
+const salaLS=(k,v)=>{ try{ if(v===undefined) return localStorage.getItem(k)||""; localStorage.setItem(k,v); }catch(e){ return ""; } };
+function salaId(){ let id=salaLS("bici_sala_id"); if(!id){ id="c"+Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); salaLS("bici_sala_id",id); } return id; }
+function salaSrvNorm(u){ u=String(u||"").trim().replace(/\/+$/,""); if(!u) return ""; if(!/^[a-z]+:\/\//i.test(u)) u="https://"+u; return u; }
+function salaWsUrl(srv,cod){ return srv.replace(/^http/i,"ws")+"/sala/"+cod; }
+function salaCodigoNuevo(){ const A="ABCDEFGHJKMNPQRSTUVWXYZ23456789"; let c=""; for(let i=0;i<5;i++) c+=A[Math.floor(Math.random()*A.length)]; return c; }
+function salaEsc(t){ return String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function salaAhora(){ return Date.now()+SALA.off; }   // hora del servidor
+function salaEnCarrera(){ return SALA.activa&&SALA.enCarrera&&mode==="gpx"&&(state==="riding"||state==="paused"); }
+function salaEstado(t){ SALA.estado=t; const e=$("salaEstado"); if(e) e.textContent=t; }
+function salaRutaTx(){ const e=$("salaRutaTx"); if(!e) return;
+  const ok=$("modeSel").value==="gpx"&&fname&&pd.length&&total>0;
+  e.textContent=ok?("Ruta: "+fname.replace(/\.gpx$/i,"")+" · "+(total/1000).toFixed(2)+" km"):"Primero cargá una ruta (modo Recorrido GPX o Rutas guardadas → Usar).";
+  $("salaCrear").disabled=!ok; }
+function salaAbrir(){ $("setup").classList.add("hidden"); $("salaCard").classList.remove("hidden");
+  $("salaNombre").value=salaLS("bici_sala_nombre"); $("salaSrv").value=salaLS("bici_sala_srv"); if(!$("salaSrv").value) $("salaSrvBox").open=true;
+  salaRutaTx(); salaPintar(); scrollTop(); }
+function salaCerrarCard(){ $("salaCard").classList.add("hidden"); $("setup").classList.remove("hidden"); refreshStart(); scrollTop(); }
+
+// paquete con la ruta para el que no la tiene: GPX, escenario por tramos, sus opciones, el suavizado y el paisaje real de Rumbo (si no es enorme)
+function salaPaquete(){ const n=fname; const P={nombre:n, total:+total.toFixed(1), gpx:getRouteText(n)||gpxText,
+    escenas:loadScenes()[n]||null, opcEsc:loadSceneOpts()[n]||null, opcRuta:loadRouteOpts()[n]||null, extra:loadRouteExtra()[n]||null};
+  if(JSON.stringify(P).length>1400000){ P.extra=null; log("🌐 El paisaje real de la ruta es muy grande para mandarlo por la sala: los demás la ven con el escenario.","#f0883e"); }
+  return P; }
+function salaUsarRuta(nombre,texto){ $("modeSel").value="gpx"; toggleMode(); fname=nombre; parseGpx(texto); }
+function salaAplicarPaquete(P){
+  if(!P||!P.gpx) throw new Error("paquete sin GPX");
+  let nombre=P.nombre||"sala.gpx"; const mapa=loadRoutesMap();
+  if(mapa[nombre]){ const r=parseGpxStandalone(mapa[nombre]); const t=r?r.dist[r.dist.length-1]:0; if(Math.abs(t-P.total)>5) nombre=nombre.replace(/\.gpx$/i,"")+" (sala).gpx"; }   // no piso una ruta tuya con el mismo nombre
+  if(P.escenas) setRouteScenes(nombre,P.escenas);
+  if(P.opcEsc){ const o=loadSceneOpts(); o[nombre]=P.opcEsc; saveSceneOpts(o); }
+  if(P.opcRuta){ const o=loadRouteOpts(); o[nombre]=P.opcRuta; saveRouteOpts(o); }
+  if(P.extra) setRouteExtra(nombre,P.extra);
+  salaUsarRuta(nombre,P.gpx); return nombre; }
+// ¿tengo la ruta de la sala? (la cargada, o una guardada con el mismo nombre y la misma distancia). Si la tengo, queda cargada.
+function salaBuscarRuta(){ const R=SALA.ruta; if(!R||!R.nombre) return false;
+  const ok=n=>n&&fname===n&&$("modeSel").value==="gpx"&&pd.length&&Math.abs(total-R.total)<5;
+  if(SALA.rutaLocal&&ok(SALA.rutaLocal)) return true;
+  if(ok(R.nombre)){ SALA.rutaLocal=R.nombre; return true; }
+  const mapa=loadRoutesMap();
+  for(const n of [SALA.rutaLocal,R.nombre,R.nombre.replace(/\.gpx$/i,"")+" (sala).gpx"]){ if(!n||!mapa[n]) continue;
+    try{ const r=parseGpxStandalone(mapa[n]); if(r&&Math.abs(r.dist[r.dist.length-1]-R.total)<5){ salaUsarRuta(n,mapa[n]); SALA.rutaLocal=n; return true; } }catch(e){ console.warn(e); } }
+  return false; }
+
+function salaConectar(){
+  if(SALA.ws){ try{ SALA.ws.onclose=null; SALA.ws.close(); }catch(e){} SALA.ws=null; }
+  let ws; try{ ws=new WebSocket(salaWsUrl(SALA.srv,SALA.codigo)); }catch(e){ salaEstado("No pude conectar: "+e.message); return salaReintentar(); }
+  SALA.ws=ws; salaEstado(SALA.reintento?"Reconectando…":"Conectando…");
+  ws.onopen=()=>{ SALA.reintento=0; const h={t:"hola",id:salaId(),nombre:salaLS("bici_sala_nombre")||"Ciclista",tieneRuta:SALA.tieneRuta}; if(SALA.crear) h.crear=SALA.crear; ws.send(JSON.stringify(h)); };
+  ws.onmessage=ev=>{ let o; try{ o=JSON.parse(ev.data); }catch(e){ return; } try{ salaMensaje(o); }catch(e){ console.warn(e); log("🌐 Sala: "+e.message,"#f85149"); } };
+  ws.onerror=()=>{};
+  ws.onclose=ev=>{ if(SALA.ws!==ws) return; SALA.ws=null; if(!SALA.activa) return;
+    if(ev.code===4000){ salaEstado("Esta sala se abrió en otra pestaña o en otro teléfono con tu mismo usuario."); SALA.activa=false; salaPintar(); return; }
+    salaReintentar(); };
+}
+function salaReintentar(){ if(!SALA.activa) return; clearTimeout(SALA.timer); SALA.reintento++;
+  const s=Math.min(15,2*SALA.reintento); salaEstado("Sin conexión con la sala: reintento en "+s+" s"+(salaEnCarrera()?" (vos seguís pedaleando normal)":"")+".");
+  SALA.timer=setTimeout(()=>{ if(SALA.activa) salaConectar(); },s*1000); }
+function salaMandar(o){ const ws=SALA.ws; if(ws&&ws.readyState===1){ try{ ws.send(JSON.stringify(o)); return true; }catch(e){} } return false; }
+
+function salaMensaje(o){
+  if(o.t==="pos"){ const q=SALA.pos[o.id]||(SALA.pos[o.id]={crank:0}); Object.assign(q,{d:+o.d||0,v:+o.v||0,w:o.w|0,c:o.c|0,hr:o.hr|0,s:!!o.s,at:performance.now()}); return; }
+  if(o.t==="error"){ salaEstado("⚠️ "+o.msg); alert("Sala: "+o.msg); if(!SALA.yo){ SALA.activa=false; SALA.crear=null; if(SALA.ws){ try{ SALA.ws.onclose=null; SALA.ws.close(); }catch(e){} SALA.ws=null; } salaPintar(); } return; }
+  if(o.t==="sala"){ SALA.yo=o.yo; SALA.creador=o.creador; SALA.rebufo=!!o.rebufo; SALA.ruta=o.ruta; SALA.gente=o.gente||[]; SALA.off=(+o.ahora||Date.now())-Date.now(); SALA.crear=null;
+    salaEstado("Conectado a la sala "+SALA.codigo+".");
+    if(!SALA.tieneRuta){ if(salaBuscarRuta()){ SALA.tieneRuta=true; salaMandar({t:"tengoRuta"}); } else if(!SALA.pidioRuta){ SALA.pidioRuta=true; salaMandar({t:"pedirRuta"}); salaEstado("Bajando la ruta de la sala…"); } }
+    if(o.largada) salaLargada(o.largada);
+    salaPintar(); return; }
+  if(o.t==="gente"){ SALA.gente=o.gente||[]; salaPintar(); salaResultados(); return; }
+  if(o.t==="paquete"){ const n=salaAplicarPaquete(o.p); SALA.rutaLocal=n; SALA.tieneRuta=true; salaMandar({t:"tengoRuta"}); log("🌐 Ruta de la sala cargada: "+n.replace(/\.gpx$/i,""),"#3fb950"); salaEstado("Ruta recibida."); salaPintar(); return; }
+  if(o.t==="largada"){ SALA.off=(+o.ahora||Date.now())-Date.now(); for(const p of SALA.gente) p.fin=null; salaLargada(o.at); return; }
+  if(o.t==="fin"){ const p=SALA.gente.find(x=>x.id===o.id); if(p){ p.fin=o.fin; if(o.id!==SALA.yo) log("🏁 "+p.nombre+(o.fin.completo?" llegó: "+fmtTime(o.fin.tiempo):" terminó a los "+(o.fin.d/1000).toFixed(2)+" km"),"#3fb950"); } salaResultados(); salaPintar(); return; }
+}
+function salaLargada(at){
+  SALA.largada=at; SALA.largoYo=false; clearInterval(SALA.cuenta);
+  if(salaAhora()>at+3000){ salaPintar(); return; }   // ya había largado (reconexión): no se vuelve a largar
+  const paso=()=>{ const f=(at-salaAhora())/1000, c=$("salaCuenta");
+    if(f>0){ c.textContent=Math.ceil(f); if(f<=3.2&&!SALA.listoAviso){ SALA.listoAviso=true; } return; }
+    clearInterval(SALA.cuenta); SALA.cuenta=null; c.textContent="¡YA!"; setTimeout(()=>{ if(c.textContent==="¡YA!") c.textContent=""; },2500);
+    salaArrancar(); };
+  SALA.listoAviso=false; paso(); SALA.cuenta=setInterval(paso,100); salaPintar();
+}
+function salaArrancar(){
+  if(SALA.largoYo) return; SALA.largoYo=true;
+  if(state==="riding"||state==="paused"){ alert("Ya tenías una sesión andando: terminala para correr en la sala."); return; }
+  if(!salaBuscarRuta()){ alert("No tenés la ruta de la sala cargada: no puedo largar."); return; }
+  refreshStart();
+  if($("start").disabled){ alert("Largaron, pero falta conectar el rodillo: conectalo y tocá Empezar (vas a arrancar atrasado)."); biciIr(null); return; }
+  if(!road3d) $("road3dBtn").click();
+  biciIr(null); SALA.enCarrera=true; SALA.pos={}; startRide(); session.sala={codigo:SALA.codigo};
+  // si la cuenta terminó hace un rato (pantalla apagada, etc.), arranco con el tiempo que corresponde
+  const atraso=Math.max(0,(salaAhora()-SALA.largada)/1000); if(atraso>1) log("🌐 Arrancaste "+atraso.toFixed(0)+" s tarde.","#f0883e");
+}
+// cada segundo: mando lo mío y actualizo el tablero
+setInterval(()=>{ if(!SALA.activa) return;
+  if(salaEnCarrera()) salaMandar({t:"pos",d:+distanceM.toFixed(1),v:+v.toFixed(2),w:Math.round(curPower||0),c:Math.round(curCad||0),hr:Math.round(curHR||0),s:state==="paused"?1:0});
+  salaHud(); },1000);
+
+// distancia ahora de cada uno (lo último que llegó + lo que avanzó desde entonces, hasta 4 s; después queda quieto)
+function salaOtros(){ const out=[], now=performance.now();
+  for(const p of SALA.gente){ if(p.id===SALA.yo) continue; const q=SALA.pos[p.id]; if(!q) continue;
+    const viejo=(now-q.at)/1000, dd=q.s?0:q.v*Math.min(4,Math.max(0,viejo)), d=p.fin&&p.fin.completo?total:Math.min(total,q.d+dd);
+    out.push({id:p.id,nombre:p.nombre,color:p.color,d,v:q.v,w:q.w,c:q.c,hr:q.hr,q,sinSenal:viejo>8,fin:p.fin}); }
+  return out; }
+function salaAdelante(){ let best=null; for(const o of salaOtros()){ if(o.fin||o.sinSenal) continue; const g=o.d-distanceM; if(g>0&&(best==null||g<best)) best=g; } return best; }
+// los demás, para la vista 3D: distancia relativa, carril y pedaleo según su cadencia
+function salaRiders(dNow,dt){ const L=[1.1,-1.1,2.1,-2.1,.4,-.4,2.8,-2.8,1.6], out=[];
+  salaOtros().forEach((o,i)=>{ o.q.crank=(o.q.crank||0)+(o.sinSenal||o.q.s?0:2*Math.PI*(o.c||0)/60*dt); out.push({s:o.d-dNow,lat:L[i%L.length],color:o.color,crank:o.q.crank,nombre:o.nombre}); });
+  return out; }
+function salaHud(){ const e=$("salaHud"); if(!e) return;
+  const on=salaEnCarrera(); e.classList.toggle("hidden",!on); if(!on) return;
+  const yo={nombre:"Vos",color:(SALA.gente.find(x=>x.id===SALA.yo)||{}).color||"#4cc2ff",d:distanceM,w:curPower|0,hr:curHR|0,yo:true}, L=[yo,...salaOtros()].sort((a,b)=>(b.fin&&b.fin.completo?1e9-b.fin.tiempo:b.d)-(a.fin&&a.fin.completo?1e9-a.fin.tiempo:a.d));
+  e.innerHTML=L.map((o,i)=>{ const gap=Math.round(o.d-distanceM);
+    const est=o.fin&&o.fin.completo?"🏁 "+fmtTime(o.fin.tiempo):o.yo?"":(o.sinSenal?"sin señal":(gap>=0?"+":"−")+Math.abs(gap)+" m");
+    return `<div style="display:flex;gap:8px;align-items:center;padding:3px 0;${o.yo?"font-weight:700":""}"><span style="width:18px;color:var(--dim)">${i+1}º</span><span style="width:12px;height:12px;border-radius:50%;background:${o.color};flex:none"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${salaEsc(o.nombre)}</span><span style="width:78px;text-align:right">${est}</span><span style="width:52px;text-align:right">${o.w||0} W</span><span style="width:44px;text-align:right;color:#ff6b6b">${o.hr||"—"}</span></div>`; }).join("")
+    +(SALA.rebufo?`<div style="color:var(--dim);font-size:12px;margin-top:2px">Rebufo entre ustedes: prendido</div>`:"")
+    +(SALA.ws&&SALA.ws.readyState===1?"":`<div style="color:#f0883e;font-size:12px">Sin conexión con la sala: reintentando (tu sesión sigue normal)</div>`); }
+function salaResultados(){ const e=$("salaRes"); if(!e) return; const ok=SALA.activa&&session&&session.sala&&state==="finished"; e.classList.toggle("hidden",!ok); if(!ok) return;
+  const L=SALA.gente.slice().sort((a,b)=>{ const fa=a.fin&&a.fin.completo, fb=b.fin&&b.fin.completo; if(fa&&fb) return a.fin.tiempo-b.fin.tiempo; if(fa) return -1; if(fb) return 1; return ((b.fin&&b.fin.d)||0)-((a.fin&&a.fin.d)||0); });
+  e.innerHTML=`<div style="font-weight:700;margin-bottom:4px">🌐 Sala ${SALA.codigo}</div>`+L.map((p,i)=>`<div style="display:flex;gap:8px;align-items:center;padding:2px 0"><span style="width:20px">${i+1}º</span><span style="width:12px;height:12px;border-radius:50%;background:${p.color}"></span><span style="flex:1">${salaEsc(p.nombre)}${p.id===SALA.yo?" (vos)":""}</span><span>${p.fin?(p.fin.completo?fmtTime(p.fin.tiempo):"abandonó a "+(p.fin.d/1000).toFixed(2)+" km"):"pedaleando…"}</span></div>`).join(""); }
+// al terminar mi sesión (llegué o toqué Terminar): aviso a la sala
+function salaTermine(){ if(!SALA.activa||!SALA.enCarrera) return; SALA.enCarrera=false;
+  const completo=distanceM>=total-1; salaMandar({t:"fin",tiempo:+elapsed.toFixed(1),d:+distanceM.toFixed(1),completo});
+  const p=SALA.gente.find(x=>x.id===SALA.yo); if(p) p.fin={tiempo:+elapsed.toFixed(1),d:+distanceM.toFixed(1),completo};
+  if(session) session.sala={codigo:SALA.codigo,con:SALA.gente.filter(x=>x.id!==SALA.yo).map(x=>x.nombre)};
+  setTimeout(salaResultados,0); }
+
+function salaPintar(){ const dentro=SALA.activa&&!!SALA.yo;
+  $("salaFuera").classList.toggle("hidden",SALA.activa); $("salaDentro").classList.toggle("hidden",!SALA.activa);
+  if(!SALA.activa) return;
+  $("salaCod").textContent=SALA.codigo;
+  $("salaRutaDentro").textContent=SALA.ruta?("Ruta: "+SALA.ruta.nombre.replace(/\.gpx$/i,"")+" · "+(SALA.ruta.total/1000).toFixed(2)+" km"+(SALA.rebufo?" · con rebufo":" · sin rebufo")):"";
+  $("salaGente").innerHTML=SALA.gente.map(p=>`<div style="display:flex;gap:8px;align-items:center;padding:4px 0"><span style="width:14px;height:14px;border-radius:50%;background:${p.color};flex:none"></span><span style="flex:1">${salaEsc(p.nombre)}${p.id===SALA.yo?" (vos)":""}${p.id===SALA.creador?" · creó la sala":""}</span><span style="font-size:12px;color:${p.on?"#3fb950":"var(--dim)"}">${p.on?(p.ruta?"listo ✓":"bajando la ruta…"):"desconectado"}</span></div>`).join("");
+  const soyCreador=dentro&&SALA.yo===SALA.creador, largando=SALA.largada&&salaAhora()<SALA.largada+3000, largo=SALA.largada&&!largando;
+  $("salaLargar").classList.toggle("hidden",!soyCreador||!!largando);
+  $("salaLargar").textContent=largo?"🏁 Largar otra vez (nueva carrera)":"🏁 Largar (cuenta de 10 s para todos)";
+  refreshStart();
+  const av=[]; if(dentro&&!SALA.tieneRuta) av.push("Esperando la ruta…");
+  if(dentro&&$("start").disabled) av.push("⚠️ Conectá el rodillo antes de largar (Sesión → Conectar).");
+  if(dentro&&!soyCreador&&!SALA.largada) av.push("Larga el que creó la sala. Dejá el teléfono con la pantalla prendida.");
+  if(largo&&SALA.enCarrera) av.push("Carrera en marcha.");
+  $("salaAviso").textContent=av.join(" ");
+}
+function salaEntrar(codigo,crear){
+  const nom=$("salaNombre").value.trim(); if(!nom){ alert("Poné tu nombre (así te ven los demás)."); $("salaNombre").focus(); return; }
+  salaLS("bici_sala_nombre",nom);
+  const srv=salaSrvNorm($("salaSrv").value); if(!srv){ alert("Falta la dirección del servidor de la sala."); $("salaSrvBox").open=true; return; }
+  salaLS("bici_sala_srv",srv);
+  Object.assign(SALA,{activa:true,srv,codigo,yo:"",creador:"",gente:[],pos:{},largada:null,enCarrera:false,reintento:0,crear:crear||null,tieneRuta:!!crear,pidioRuta:false,rutaLocal:crear?fname:null,ruta:crear?crear.ruta:null});
+  salaPintar(); salaConectar(); }
+function salaSalir(){ if(salaEnCarrera()&&!confirm("¿Salir de la sala? Tu sesión sigue, pero dejás de ver a los demás.")) return;
+  salaMandar({t:"chau"}); SALA.activa=false; SALA.enCarrera=false; clearTimeout(SALA.timer); clearInterval(SALA.cuenta); $("salaCuenta").textContent="";
+  if(SALA.ws){ try{ SALA.ws.onclose=null; SALA.ws.close(); }catch(e){} SALA.ws=null; } SALA.yo=""; salaEstado("Saliste de la sala."); salaPintar(); salaHud(); }
+$("salaBtn").onclick=salaAbrir;
+$("salaBack").onclick=salaCerrarCard;
+$("salaCrear").onclick=()=>{ if($("salaCrear").disabled) return; salaEntrar(salaCodigoNuevo(),{rebufo:$("salaRebufo").checked,ruta:{nombre:fname,total:+total.toFixed(1)},paquete:salaPaquete()}); };
+$("salaUnir").onclick=()=>{ const c=$("salaCodigo").value.trim().toUpperCase().replace(/[^A-Z0-9]/g,""); if(c.length<4){ alert("El código tiene 5 letras o números."); return; } salaEntrar(c,null); };
+$("salaLargar").onclick=()=>{ refreshStart(); if($("start").disabled&&!confirm("Tu rodillo no está conectado. ¿Largar igual?")) return; salaMandar({t:"largar"}); };
+$("salaSalir").onclick=salaSalir;
+$("salaInvitar").onclick=async()=>{ const url=location.origin+location.pathname+"#sala="+SALA.codigo+"@"+encodeURIComponent(SALA.srv);
+  const txt="Pedaleemos juntos en Bici Indoor: sala "+SALA.codigo+(SALA.ruta?" ("+SALA.ruta.nombre.replace(/\.gpx$/i,"")+")":"")+". Abrí este link: "+url;
+  try{ if(navigator.share){ await navigator.share({title:"Sala de Bici Indoor",text:txt}); return; } }catch(e){ if(e&&e.name==="AbortError") return; }
+  try{ await navigator.clipboard.writeText(txt); alert("Invitación copiada: pegala en WhatsApp."); }catch(e){ prompt("Copiá la invitación:",txt); } };
+$("salaProbar").onclick=async()=>{ const srv=salaSrvNorm($("salaSrv").value); if(!srv){ alert("Escribí la dirección."); return; }
+  salaEstado("Probando "+srv+"…");
+  try{ const r=await fetch(srv+"/ping",{cache:"no-store"}); const t=await r.text(); salaEstado(r.ok?"✅ "+t:"⚠️ El servidor respondió "+r.status+": "+t.slice(0,80)); if(r.ok) salaLS("bici_sala_srv",srv); }
+  catch(e){ salaEstado("⚠️ No respondió ("+e.message+"). ¿Está bien escrita la dirección? ¿Ya está publicado el Worker?"); } };
+// invitación: #sala=CODIGO@servidor → abre la sala con el código y el servidor puestos
+function salaDesdeLink(){ const m=(location.hash||"").match(/^#sala=([A-Za-z0-9]{4,8})@(.+)$/); if(!m) return;
+  try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){}
+  salaLS("bici_sala_srv",salaSrvNorm(decodeURIComponent(m[2]))); salaAbrir(); $("salaCodigo").value=m[1].toUpperCase();
+  if($("salaNombre").value.trim()) setTimeout(()=>$("salaUnir").click(),300); else { salaEstado("Poné tu nombre y tocá Unirme."); $("salaNombre").focus(); } }
+setTimeout(salaDesdeLink,400);
+/* ===================== fin SALA ===================== */
+
 // v203: la barra común. Cada pantalla de Bici es una tarjeta que se abre con su botón y vuelve con su "Volver";
 // para ir de una a otra se cierra la que está abierta con su propio Volver (así cada una limpia lo suyo) y se abre la nueva.
 const BICI_PANTALLAS = [['historial', 'histBack', 'historial'], ['zonesCard', 'zonesBack', 'mas'], ['entrenoCard', 'entrenoBack', 'entrenos'],
-  ['routesCard', 'routesBack', 'mas'], ['fitCard', 'fitBack', 'mas'], ['replayCard', 'replayBack', 'carrera'], ['perspCard', 'perspBack', 'mas']];
+  ['routesCard', 'routesBack', 'mas'], ['fitCard', 'fitBack', 'mas'], ['replayCard', 'replayBack', 'carrera'], ['perspCard', 'perspBack', 'mas'], ['salaCard', 'salaBack', 'mas']];   // v210: + sala en vivo
 function biciVisible(id) { const e = $(id); return !!e && !e.classList.contains('hidden'); }
 function biciIr(btnId) {
   if (biciVisible('sceneCard')) closeSceneEditor();
@@ -7660,6 +7896,7 @@ navbArmar({
     { id: 'carrera', ico: '🏁', txt: 'Carrera', ir: () => biciIr('replayBtn') },
   ],
   mas: [
+    { id: 'sala', ico: '🌐', txt: 'En vivo con otros (sala)', ir: () => biciIr('salaBtn') },   // v210
     { id: 'zonas', ico: '🎯', txt: 'Zonas de potencia y FTP', ir: () => biciIr('zonesBtn') },
     { id: 'rutas', ico: '🗺️', txt: 'Rutas guardadas', ir: () => biciIr('routesBtn') },
     { id: 'fit', ico: '📐', txt: 'Fitting de la bici', ir: () => biciIr('fitBtn') },

@@ -1,0 +1,8 @@
+{
+  // Sala en vivo de Bici Indoor. El nombre tiene que ser igual al del Worker en el panel de Cloudflare.
+  "name": "bici-sala",
+  "main": "worker.js",
+  "compatibility_date": "2025-09-01",
+  "durable_objects": { "bindings": [{ "name": "SALA", "class_name": "Sala" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Sala"] }]
+}
