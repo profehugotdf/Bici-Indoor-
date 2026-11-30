@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bici Indoor · v207</title>
+<title>Bici Indoor · v208</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#273040;
@@ -121,7 +121,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Bici Indoor · v207</h1>
+  <h1>Bici Indoor · v208</h1>
   <p class="sub">Rodillo FE-C + recorrido o modo libre. Corré contra tu fantasma.</p>
 
   <!-- SETUP -->
@@ -786,6 +786,11 @@ function bigPersist(k,v){
     tx.onerror=tx.onabort=()=>{ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+((tx.error&&tx.error.message)||"error"),"#f85149"); } };
   }catch(e){ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+e.message,"#f85149"); } }
 }
+// v208: 🚁🚲 (Hugo, 30-nov, video de la vista previa del Escenario con el dron: "el modelo pedalea hacia atrás y la imagen tiene saltos").
+//   Saltos: el dron sube 3-4 m de golpe cada 4 m y baja de a poco. Pasaba por dos cosas juntas: la altura del suelo sale de la muestra del camino
+//   más cercana (cada 4 m), así que en una subida es un serrucho; y la línea hasta el ciclista pedía 1,5 m sobre el asfalto a 1 m de él, lo que
+//   multiplicaba ese serrucho por 10. Ahora el dron usa una altura del camino interpolada (`gHc`) y el margen se achica cerca de lo que mira.
+//   Pedaleo: en la vista WebGL el pie subía por adelante (pedaleaba para atrás); ahora va adelante → abajo → atrás → arriba.
 // v207: ↔️ la animación de la Carrera Virtual (#repRoad) va de borde a borde de la pantalla y su alto sale del ancho, igual que la vista en vivo
 //   (Hugo, 30-nov, captura con el dron: "quisiera que la animación se vea en el mayor ancho posible"). Se rehace al girar el teléfono.
 //   De paso: el selector de Conexión (opción "Bluetooth (FTMS — rodillos smart en general)") hacía la página más ancha que la pantalla
@@ -3749,7 +3754,8 @@ function camDron(S,at,gH){
 function dronAlto(eye,tgt,gH,yMe){
   const dx=tgt[0]-eye[0], dz=tgt[2]-eye[2], lejos=Math.hypot(dx,dz);
   let y=Math.max(eye[1], gH(eye[0],eye[2])+3+lejos*.04);
-  for(let i=1;i<=9;i++){ const t=i/10, g=gH(eye[0]+dx*t,eye[2]+dz*t)+1.5;
+  // v208: el margen de 1,5 m se achica cerca de lo que mira (a 1 m del ciclista pedía 1,5 m sobre el asfalto y, dividido por lo poco que falta, subía el dron 3-4 m de golpe)
+  for(let i=1;i<=9;i++){ const t=i/10, g=gH(eye[0]+dx*t,eye[2]+dz*t)+1.5*Math.min(1,(1-t)*2.5);
     const necesita=(g-tgt[1]*t)/(1-t); if(necesita>y) y=necesita; }
   return Math.min(y,yMe+90);
 }
@@ -3861,6 +3867,10 @@ function mundo(S){
     }
     if(hayAgua&&dist>HW+SH){ const q=aguaD(x,z); if(q){ const ee=q.d-q.e.w/2; if(ee<3.5){ const u=ee<=0?1:1-ee/3.5, pr=u*u*(3-2*u); yi-=q.e.dep*pr*Math.min(1,(dist-HW-SH)/2); } } }   // cauce (no corta la calzada)
     return {p:[x,ys[k]+y-.05-zan-low+yi,z],k,dist,s,agua}; };
+  // v208: altura del suelo SIN escalones para el dron: gT toma la altura de la muestra del camino más cercana (cada 4 m), y en una subida eso da
+  // un serrucho que el dron copiaba (Hugo, 30-nov, video en la vista previa: "la imagen tiene saltos", uno cada 4 m). Acá la base del camino se interpola a lo largo.
+  const gHc=(x,z)=>{ const r=gT(x,z,0), k=r.k; let u=((x-px[k])*Math.sin(bs[k])+(z-pz[k])*Math.cos(bs[k]))/G; u=u<-1?-1:u>1?1:u;
+    const j=u>=0?Math.min(N-1,k+1):Math.max(0,k-1); return r.p[1]+(ys[j]-ys[k])*Math.abs(u); };
   const colTerreno=(a,b)=>{ const k=a.k, s=(a.s+b.s)>=0?1:-1, dist=(a.dist+b.dist)/2, T=s<0?lT:rT; if(!GC[k])GC[k]=gk(k); const gc=GC[k][s<0?0:1];
     const cq=hayCO?CO[k]:null;
     if(cq&&dist>OFS[0]){ if(a.agua&&b.agua) return mix(wcol,wnear,dist<60?.4:0);                                // v193: color de la foto satelital, cerca y lejos
@@ -4199,7 +4209,7 @@ function mundo(S){
   tube([0,.95,.42],[0,1.0,.5],.03,dark); bx(0,1.0,.5,.42,.03,.03,dark); for(const sg of [-1,1]){ bx(sg*.21,.95,.54,.04,.1,.04,dark); bx(sg*.21,1.0,.56,.05,.05,.1,[.15,.15,.17]); }
   // piernas: cadera fija, pie en el pedal (círculo de 17 cm alrededor del pedalier); la rodilla sale de resolver las dos barras (muslo 0,43 m, pantorrilla 0,42 m)
   for(const [sg,ph] of [[-1,0],[1,Math.PI]]){
-    const ph1=a1+ph, hip=[sg*.1,.98,-.13], foot=[sg*.115,.3+.175*Math.sin(ph1),.05+.175*Math.cos(ph1)];
+    const ph1=a1+ph, hip=[sg*.1,.98,-.13], foot=[sg*.115,.3-.175*Math.sin(ph1),.05+.175*Math.cos(ph1)];   // v208: menos seno = adelante → abajo → atrás → arriba (antes pedaleaba para atrás)
     let dx=foot[2]-hip[2], dy=foot[1]-hip[1], dl=Math.hypot(dx,dy); const L1=.43, L2=.42; dl=Math.min(dl,L1+L2-.005);
     const u=[dx/Math.hypot(dx,dy),dy/Math.hypot(dx,dy)], aa=(L1*L1-L2*L2+dl*dl)/(2*dl), hh=Math.sqrt(Math.max(0,L1*L1-aa*aa));
     let nf=-u[1], nh=u[0]; if(nf<0){nf=-nf;nh=-nh;}
@@ -4223,7 +4233,7 @@ function mundo(S){
   const iC=Math.max(0,Math.min(N-1,Math.round((d-Ds)/G))); return {at,A,M,R,Sh,sun:sunV,luzK:(S.luz?LZ.k:1)*(hayInf?(1-.65*IT[iC]):1),camB:C.b,cam:(()=>{
     if(S.camMode===1){ const e0=at(-15), w=at(26); return {eye:[e0.x,e0.y+13,e0.z],tgt:[w.x,w.y,w.z],fov:55}; }          // v202: alta (como un dron, de atrás y de arriba)
     if(S.camMode===3){ const e0=at(6.5), w=at(0); return {eye:[e0.x,e0.y+1.7,e0.z],tgt:[w.x,w.y+.85,w.z],fov:55}; }        // v204: frontal (de frente, mirándote)
-    if(S.camMode===4) return camDron(S,at,(x,z)=>gT(x,z,0).p[1]);                                                                                  // v204: dron (tomas que se encadenan, como Kayak)
+    if(S.camMode===4) return camDron(S,at,gHc);                                                                                  // v204: dron (tomas que se encadenan, como Kayak)
     if(S.camMode===2){ const e=P3(0,1.62,.36), w=at(22); return {eye:e,tgt:[w.x,w.y+1.25,w.z],fov:68}; }                   // v202: primera persona (a la altura de los ojos)
     const e0=at(-4.6),w=at(16),w2=at(34),gr=(w2.y-e0.y)/38.6, ey=e0.y+2.15; return {eye:[e0.x,ey,e0.z],tgt:[w.x,ey+20.6*gr*.85-.5,w.z]};})(),fog:skyB,skyA,skyB,fogK:(sc.bruma||1)*(W?1+(wet?1.6+Math.min(2,W.lluvia*.5):0)+(W.nubes||0)/100*.35:1),W,TW};
 }
