@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bici Indoor · v208</title>
+<title>Bici Indoor · v209</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#273040;
@@ -121,7 +121,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Bici Indoor · v208</h1>
+  <h1>Bici Indoor · v209</h1>
   <p class="sub">Rodillo FE-C + recorrido o modo libre. Corré contra tu fantasma.</p>
 
   <!-- SETUP -->
@@ -786,6 +786,11 @@ function bigPersist(k,v){
     tx.onerror=tx.onabort=()=>{ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+((tx.error&&tx.error.message)||"error"),"#f85149"); } };
   }catch(e){ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+e.message,"#f85149"); } }
 }
+// v209: 🌊 mar lejano en la vista WebGL de rutas (Hugo, 30-nov, Carrera Virtual con dron en "Marina Ixtapa - Zihuatanejo": "en esa vista creo que
+//   debería verse mar", junto a la vista 3D de Rumbo con el mar). El `cost` de Rumbo llega hasta 180 m y el mar quedaba más lejos. Ahora, con el paisaje
+//   real prendido, se buscan las fotos satelitales a los costados (150 m a 3,5 km, cada 50 m; `marFn`, `marCalcular`) y donde hay mar la tierra baja de a
+//   poco hasta la costa y desde ahí es agua (tanda `AW`, con menos bruma). Vale en la vista previa, en vivo y en la Carrera Virtual. Lo que encontró sale
+//   en el botón de diagnóstico de la vista 3D ("🌊 mar a … costados · fotos: rumbo/red").
 // v208: 🚁🚲 (Hugo, 30-nov, video de la vista previa del Escenario con el dron: "el modelo pedalea hacia atrás y la imagen tiene saltos").
 //   Saltos: el dron sube 3-4 m de golpe cada 4 m y baja de a poco. Pasaba por dos cosas juntas: la altura del suelo sale de la muestra del camino
 //   más cercana (cada 4 m), así que en una subida es un serrucho; y la línea hasta el ciclista pedía 1,5 m sobre el asfalto a 1 m de él, lo que
@@ -1809,10 +1814,70 @@ const casaEstiloCache={};
 function casaEstilo(name){ if(name in casaEstiloCache) return casaEstiloCache[name]; let e="teja";
   try{ const g=routeGeoFor(name), p=g&&g.pts&&g.pts[0]; if(p){ if(p.lat<-45) e="sur"; else if(p.lat>35&&p.lon>-12&&p.lon<45) e="piedra"; } }catch(err){ console.warn(err); }
   return casaEstiloCache[name]=e; }
+/* v209: 🌊 MAR LEJANO (Hugo, 30-nov, Carrera Virtual con dron en Marina Ixtapa–Zihuatanejo: "en esa vista creo que debería verse mar", y mostró
+   la vista 3D de Rumbo con el mar). El `cost` de Rumbo llega hasta 180 m del camino y el mar estaba más lejos: todo era tierra hasta el horizonte.
+   Ahora, con el paisaje real prendido, se miran las fotos satelitales (las mismas teselas del plano: primero de la base de Rumbo, si no de internet)
+   a los dos costados cada 50 m, de 150 m a 3,5 km. Donde empieza agua seguida que llega por lo menos a 1,25 km, ahí empieza el mar: la tierra
+   baja de a poco hasta la costa y desde ahí es agua (en una tanda aparte con menos bruma, para que se vea a lo lejos). Se calcula una vez por ruta (queda en memoria; no se guarda nada). */
+const MAR={z:14, SP:50, D:[150,200,260,340,440,570,740,960,1250,1600,2100,2700,3500], rutas:{}, tiles:new Map()};
+function marEsAgua(r,g,b){ return b>=r+18&&b>=g-6&&r<120&&r+g+b<480; }
+function marTesela(z,x,y){
+  const k=z+"/"+x+"/"+y; if(MAR.tiles.has(k)) return MAR.tiles.get(k);
+  const pr=new Promise(res=>{
+    const leer=(img,fuente)=>{ try{ const c=document.createElement("canvas"); c.width=c.height=256; const g=c.getContext("2d",{willReadFrequently:true}); g.drawImage(img,0,0,256,256);
+        res({px:g.getImageData(0,0,256,256).data,fuente}); }catch(e){ res({px:null,fuente:"bloqueada"}); } };
+    const red=()=>{ if(!navigator.onLine) return res({px:null,fuente:"sin conexión"}); const im=new Image(); im.crossOrigin="anonymous";
+      im.onload=()=>leer(im,"red"); im.onerror=()=>res({px:null,fuente:"falló"}); im.src=SAT.url(z,x,y); };
+    satRumboDB().then(db=>{ if(!db) return red();
+      try{ const q=db.transaction("tiles","readonly").objectStore("tiles").get("sat/"+k);
+        q.onsuccess=()=>{ const b=q.result; if(!b) return red(); const u=URL.createObjectURL(b), im=new Image();
+          im.onload=()=>{ URL.revokeObjectURL(u); leer(im,"rumbo"); }; im.onerror=()=>{ URL.revokeObjectURL(u); red(); }; im.src=u; };
+        q.onerror=()=>red();
+      }catch(e){ console.warn(e); red(); } }).catch(e=>{ console.warn(e); red(); });
+  });
+  MAR.tiles.set(k,pr); return pr;
+}
+async function marCalcular(name,M){
+  const geo=routeGeoFor(name); if(!geo||!geo.pts||geo.pts.length<2){ M.estado="sin recorrido"; return; }
+  const tot=geo.dist[geo.dist.length-1], n=Math.floor(tot/MAR.SP)+1, z=MAR.z, NT=Math.pow(2,z), D=MAR.D, toR=Math.PI/180;
+  const merc=(lat,lon)=>{ const x=(lon+180)/360*NT*256, s_=Math.sin(lat*toR), y=(0.5-Math.log((1+s_)/(1-s_))/(4*Math.PI))*NT*256; return [x,y]; };
+  const pts=[];   // [muestra, lado, distancia, px, py]
+  for(let i=0;i<n;i++){ const d=Math.min(tot,i*MAR.SP), p=posAtDistance(geo,d); let sx=0,sy=0;
+    for(const k of [-50,-25,0,25,50]){ const b=bearingRoute(geo,Math.max(0,Math.min(tot,d+k))); sx+=Math.sin(b); sy+=Math.cos(b); }
+    const b=Math.atan2(sx,sy), kc=Math.cos(p.lat*toR);
+    for(let si=0;si<2;si++){ const az=b+(si?1:-1)*Math.PI/2;   // 0 = izquierda de la marcha, 1 = derecha
+      for(let j=0;j<D.length;j++){ const la=p.lat+Math.cos(az)*D[j]/111320, lo=p.lon+Math.sin(az)*D[j]/(111320*kc); pts.push([i,si,j,...merc(la,lo)]); } } }
+  const need=new Set(); for(const q of pts) for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++) need.add(Math.floor((q[3]+dx)/256)+"/"+Math.floor((q[4]+dy)/256));
+  if(need.size>220){ M.estado="ruta demasiado larga para buscar el mar ("+need.size+" fotos)"; return; }
+  const T={}, ks=[...need]; M.estado="buscando el mar en "+ks.length+" fotos…";
+  for(let a=0;a<ks.length;a+=6) await Promise.all(ks.slice(a,a+6).map(async k=>{ const [x,y]=k.split("/").map(Number); T[k]=await marTesela(z,((x%NT)+NT)%NT,y); }));
+  const F={}; for(const k of ks){ const f=T[k]&&T[k].fuente; F[f]=(F[f]||0)+1; }
+  const pix=(x,y)=>{ const t=T[Math.floor(x/256)+"/"+Math.floor(y/256)]; if(!t||!t.px) return null; const o=((Math.floor(y)&255)*256+(Math.floor(x)&255))*4; return [t.px[o],t.px[o+1],t.px[o+2]]; };
+  const W=new Array(n*2*D.length).fill(null);
+  for(const q of pts){ let r=0,g=0,b=0,c=0; for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){ const v=pix(q[3]+dx,q[4]+dy); if(v){r+=v[0];g+=v[1];b+=v[2];c++;} }
+    W[(q[0]*2+q[1])*D.length+q[2]]=c?marEsAgua(r/c,g/c,b/c):null; }
+  const R=new Float32Array(n*2); let conMar=0, sinFoto=0;
+  for(let i=0;i<n;i++) for(let si=0;si<2;si++){ const o=(i*2+si)*D.length; if(W[o+D.length-1]===null){ sinFoto++; continue; }
+    // el mar = el primer tramo de agua seguida (3 puntos o más) que llega al menos a 1,25 km; puede cortarse más lejos (la otra orilla de una bahía).
+    // Una laguna, una pileta o un techo azul no llegan tan lejos.
+    for(let j=0;j<D.length;j++){ if(W[o+j]!==true) continue; let k=j; while(k+1<D.length&&W[o+k+1]===true) k++;
+      if(k-j+1>=3&&D[k]>=1250){ R[i*2+si]=D[j]; conMar++; break; } j=k; } }
+  // las fotos que no llegaron (sin conexión, sin la base de Rumbo) se vuelven a pedir en un minuto; mientras, se usa lo que hay
+  if(sinFoto){ for(const k of ks) if(!T[k]||!T[k].px){ const [x,y]=k.split("/").map(Number); MAR.tiles.delete(z+"/"+(((x%NT)+NT)%NT)+"/"+y); }
+    setTimeout(()=>{ if(MAR.rutas[name]===M) delete MAR.rutas[name]; },60000); }
+  M.r=R; M.n=n; M.ok=true; M.estado="mar a "+conMar+" de "+(n*2)+" costados (cada 50 m)"+(sinFoto?" · "+sinFoto+" sin foto":"")+" · fotos: "+Object.entries(F).map(([k,v])=>k+" "+v).join(", ");
+}
+// [izquierda, derecha]: a cuántos metros del camino empieza el mar (0 = no hay) en la distancia d, en el sentido de la marcha. null si todavía no está.
+function marFn(name){ if(!name) return null; let M=MAR.rutas[name];
+  if(!M){ M=MAR.rutas[name]={ok:false,estado:"empezando"}; marCalcular(name,M).catch(e=>{ M.estado="error: "+e.message; console.warn(e); }); }
+  if(!M.ok||!M.r) return null;
+  return d=>{ const k=Math.max(0,Math.min(M.n-1,d/MAR.SP)), i0=Math.floor(k), i1=Math.min(M.n-1,i0+1), t=k-i0, o=[0,0];
+    for(let si=0;si<2;si++){ const a=M.r[i0*2+si], b=M.r[i1*2+si]; o[si]=a>0&&b>0?a+(b-a)*t:(t<.5?a:b); } return o; }; }
+function marDiag(name){ const M=MAR.rutas[name]; return M?"🌊 "+M.estado:""; }
 function glRutaExtra(name,sc){ const rx=routeExtra(name), land=realLandOn(); let LD=null;
   const Wv=(wxActivo()&&name===fname&&state!=="idle")?WX:null; luzCuadro(0,400,Wv); const luz={az:LUZ.az,k:sc.decor==="stands"&&parseInt(sc.sky[0].slice(1,3),16)<60?LUZ.k*0.2:LUZ.k};
   if(land){ const LB=landDeRuta(name,rx&&rx.land); if(LB) LD=Object.assign({},LB,{map:dd=>mirrorD(name,dd)}); }
-  return {estilo:casaEstilo(name), luz, wx:Wv?{W:Wv,t:performance.now()/1000}:null, land:LD, gs:land&&rx&&rx.ground?(dd=>groundSides(rx,Math.max(0,dd),sc)):null, hz:land&&rx&&rx.hz?rx.hz:null, infra:rx&&rx.infra&&rx.infra.length?(dd=>infraEn(name,Math.max(0,dd))):null, lin:rx&&rx.lin&&rx.lin.length?((a,b)=>linEn(name,a,b)):null, cost:land&&rx&&rx.cost?(dd=>costEn(name,Math.max(0,dd))):null}; }
+  return {estilo:casaEstilo(name), luz, wx:Wv?{W:Wv,t:performance.now()/1000}:null, land:LD, gs:land&&rx&&rx.ground?(dd=>groundSides(rx,Math.max(0,dd),sc)):null, hz:land&&rx&&rx.hz?rx.hz:null, infra:rx&&rx.infra&&rx.infra.length?(dd=>infraEn(name,Math.max(0,dd))):null, lin:rx&&rx.lin&&rx.lin.length?((a,b)=>linEn(name,a,b)):null, cost:land&&rx&&rx.cost?(dd=>costEn(name,Math.max(0,dd))):null, mar:land?marFn(name):null}; }   // v209: + mar lejano
 function drawScenePreview(){
   const cv=$("scenePrev"); if(!cv||!sceneRouteGeo) return;
   const r=fit(cv); if(!r||r.w<10) return; const {ctx,w,h}=r;
@@ -1823,7 +1888,7 @@ function drawScenePreview(){
     let glOk=false;
     if(glRutaOn()){ const ex=glRutaExtra(sceneEditRoute,sc);
       glOk=GLR.draw(ctx,w,h,{key:sceneEditRoute+"|"+(sceneRouteGeo._glk||(sceneRouteGeo._glk=Math.random().toString(36).slice(2))),d,bFn:dd=>bearingRoute(sceneRouteGeo,dd),eFn:dd=>sceneEleAt(dd),sc:sceneSuave(sceneEditRoute,d,sc),scFn:dd=>sceneAt(sceneEditRoute,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:scenePrevCrank,
-        gs:ex.gs, hz:ex.hz, land:ex.land, infra:ex.infra, lin:ex.lin, cost:ex.cost, luz:ex.luz, wx:ex.wx, v:6});
+        gs:ex.gs, hz:ex.hz, land:ex.land, infra:ex.infra, lin:ex.lin, cost:ex.cost, mar:ex.mar, luz:ex.luz, wx:ex.wx, v:6});
       if($("sceneGlInfo")) $("sceneGlInfo").textContent=glOk?"":(GLR.ok()?"":"WebGL no disponible acá: se ve la vista de siempre. "+GLR.diag()); }
     if(!glOk){
       roadBands(ctx,w,h,d,dd=>bearingRoute(sceneRouteGeo,dd),dd=>sceneEleAt(dd),sceneEditRoute);
@@ -3600,7 +3665,7 @@ function drawRoad(){
     if(mode==="gpx"&&points.length&&glRutaOn()&&!glVivoFalla){   // v185: vista en vivo en WebGL. v204: también con el fantasma (antes volvía a la 2D)
       const sc=sceneAt(fname,dNow), ex=glRutaExtra(fname,sc), gGap=gNow-dNow;
       const riders=ghost&&gGap>=-glCamAtrasM()?[{s:gGap,lat:1.1,color:"#9fb0c0",crank:ghostRoadCrank}]:[];
-      if(GLR.draw(ctx,w,h,{key:"v|"+fname+"|"+total,d:dNow,bFn:bearingAt,eFn:eleAt,sc:sceneSuave(fname,dNow,sc),scFn:dd=>sceneAt(fname,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:roadCrank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,luz:ex.luz,wx:ex.wx,v:v,riders})){
+      if(GLR.draw(ctx,w,h,{key:"v|"+fname+"|"+total,d:dNow,bFn:bearingAt,eFn:eleAt,sc:sceneSuave(fname,dNow,sc),scFn:dd=>sceneAt(fname,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:roadCrank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,luz:ex.luz,wx:ex.wx,v:v,riders})){
         if(ghost){ const gap=Math.round(dNow-gNow), ahead=gap>=0;
           if(riders.length){ const p=GLR.proj()[0]; if(p) glMarcas(ctx,[{x:p.x,y:p.y,color:"#9fb0c0",gap}]); }   // v206: solo el puntito (la distancia va arriba)
           const lbl=(ahead?"+":"−")+Math.abs(gap)+" m "+(ahead?"adelante":"atrás");
@@ -3786,11 +3851,14 @@ function mundo(S){
   const CO=S.cost?[]:null, CSX=1.3;
   if(CO){ for(let i=0;i<N;i++){ const D=Ds+i*G, q=S.cost(D); if(q) q.e=eFn(D); CO.push(q); } if(!CO.some(Boolean)) CO.length=0; }
   const hayCO=!!(CO&&CO.length);
+  // v209: mar lejano (S.mar(D) = [izq, der] metros hasta donde empieza el mar; 0 = no hay) y altura real del camino por muestra para bajar al nivel del mar
+  const MR=S.mar?[]:null, EE=[]; if(MR){ for(let i=0;i<N;i++){ const q=S.mar(Ds+i*G); MR.push(q&&(q[0]>0||q[1]>0)?q:null); } if(!MR.some(Boolean)) MR.length=0; }
+  const hayMR=!!(MR&&MR.length), eAt=k=>EE[k]!==undefined?EE[k]:(EE[k]=hayCO&&CO[k]?CO[k].e:eFn(Ds+k*G));
   const VEGW={yungas:1,trees:1,lengas:1,pinar:1}, VEGL={yungas:1,pinar:1,lengas:1}, vegW=!!VEGW[sc.decor];   // v198: vegetación que cubre la pared y el barranco de una cornisa / que manda sobre el uso del suelo de Rumbo
   const lT=hayCO?'normal':sc.wallSide==='left'?'wall':(sc.waterSide==='left'?'water':(sc.wallSide==='right'?'valley':'normal'));
   const rT=hayCO?'normal':sc.wallSide==='right'?'wall':(sc.waterSide==='right'?'water':(sc.wallSide==='left'?'valley':'normal'));
   const WL=(typeof WATER_LOOK!=='undefined'&&WATER_LOOK[sc.waterKind||'mar'])||{mid:'#2d7ea8',top:'#7fc4e0'}, wcol=col(WL.mid), wnear=col(WL.top||WL.mid);
-  const A=[], M=[];                              // A: el mundo; M: cerros lejanos
+  const A=[], M=[], AW=[];                       // A: el mundo; M: cerros lejanos; AW (v209): el mar lejano, con menos bruma
   /* calzada, banquinas, costados */
   const OFS=[HW+SH,HW+SH+2.5,HW+SH+10,40,130,400,1500];
   // v182: el campo de los costados YA NO copia la altura del camino hasta 400 m al costado: en una subida con curva eso armaba un "panel" de tierra delante
@@ -3857,6 +3925,10 @@ function mundo(S){
     else if(dist>OFS[0]){let j=1;while(j<OFS.length-1&&dist>OFS[j])j++;const u=Math.min(1,(dist-OFS[j-1])/(OFS[j]-OFS[j-1]));y=dy[j-1]+(dy[j]-dy[j-1])*u;}
     // una zanja suave junto a la calzada (-0,55 m a 4 m, 0 a 12 m): los triángulos de 3 m que cruzan la calzada interpolan alturas de vértices que eligieron tramos distintos y,
     // en una pendiente, podían quedar por encima del asfalto (una cuña de pasto/arena sobre el camino)
+    if(hayMR&&MR[k]&&!agua){ const r=MR[k][s<0?0:1];                                                                 // v209: mar lejano: la costa baja en 80 m
+      // la tierra baja de a poco hasta la costa (desde 40 m, o desde donde termina la ladera real de `cost`): con un escalón al final, la orilla tapaba el mar
+      const r0=Math.min(r-60,hayCO?180:40);
+      if(r>0&&dist>r0){ const u=Math.min(1,(dist-r0)/Math.max(1,r-r0)), sm=u*(2-u), yM=Math.max(-eAt(k),-60)*CSX; y=y+(yM-y)*sm; if(u>=1){ y=yM; agua=true; } } }
     const zan=dist<HW+SH?.55:(dist<12?.55*(12-dist)/(12-HW-SH):0);
     let yi=0;
     if(hayInf){ const e=dist-(HW+SH), si=s<0?0:1;
@@ -3873,6 +3945,7 @@ function mundo(S){
     const j=u>=0?Math.min(N-1,k+1):Math.max(0,k-1); return r.p[1]+(ys[j]-ys[k])*Math.abs(u); };
   const colTerreno=(a,b)=>{ const k=a.k, s=(a.s+b.s)>=0?1:-1, dist=(a.dist+b.dist)/2, T=s<0?lT:rT; if(!GC[k])GC[k]=gk(k); const gc=GC[k][s<0?0:1];
     const cq=hayCO?CO[k]:null;
+    if(hayMR&&a.agua&&b.agua&&dist>OFS[0]) return mix(wcol,wnear,dist<60?.4:0);                                    // v209: mar lejano
     if(cq&&dist>OFS[0]){ if(a.agua&&b.agua) return mix(wcol,wnear,dist<60?.4:0);                                // v193: color de la foto satelital, cerca y lejos
       const si=s<0?0:1, cn=cq.c?cq.c[si][0]:gc, cf=cq.c?cq.c[si][1]:gc, u=Math.max(0,Math.min(1,(dist-20)/90)); let c=mix(cn,cf,u);
       const st=Math.abs(a.p[1]-b.p[1])/Math.max(.5,Math.hypot(a.p[0]-b.p[0],a.p[2]-b.p[2]));                      // muy empinado: tierra y roca del corte
@@ -3926,16 +3999,17 @@ function mundo(S){
       const x0=ox+ix*cs-Cx, z0=oz+iz*cs-Cz;
       if(prev&&x0>=prev.x0&&x0+cs<=prev.x1&&z0>=prev.z0&&z0+cs<=prev.z1)continue;     // ya lo cubre el nivel de adentro
       const v00=V[iz*(n+1)+ix],v10=V[iz*(n+1)+ix+1],v11=V[(iz+1)*(n+1)+ix+1],v01=V[(iz+1)*(n+1)+ix];
-      const c=colTerreno(v00,v11); quad(A,v00.p,v01.p,v11.p,v10.p,c,.8);
+      const c=colTerreno(v00,v11); quad(hayMR&&v00.agua&&v11.agua?AW:A,v00.p,v01.p,v11.p,v10.p,c,.8);
     }
     prev={x0:ox-Cx,x1:ox+n*cs-Cx,z0:oz-Cz,z1:oz+n*cs-Cz};
   }
   /* suelo grande: lo que queda más allá de 400 m a los costados (agua del lado del agua) */
   const minCO=hayCO?Math.min(0,...CO.filter(Boolean).map(q=>Math.min(...q.h[0],...q.h[1],-q.e)))*CSX:0;   // v193: el piso de abajo va debajo de la barranca más honda
-  const c0=at(0), yb=Math.min(-3,Math.min(...ys)-3+minCO), BIG=6000, fwd=[Math.sin(c0.b),Math.cos(c0.b)], rgt=[c0.rx,c0.rz];
-  const big=(sg,c)=>{const o0=sg*350,o1=sg*BIG;quad(A,[rgt[0]*o0-fwd[0]*BIG,yb,rgt[1]*o0-fwd[1]*BIG],[rgt[0]*o1-fwd[0]*BIG,yb,rgt[1]*o1-fwd[1]*BIG],[rgt[0]*o1+fwd[0]*BIG,yb,rgt[1]*o1+fwd[1]*BIG],[rgt[0]*o0+fwd[0]*BIG,yb,rgt[1]*o0+fwd[1]*BIG],c);};
-  if(hayCO&&CO[0]&&CO[0].c){ big(-1,tone(CO[0].c[0][1],.92)); big(1,tone(CO[0].c[1][1],.92)); } else {
-  big(-1,lT==='water'?wcol:(lT==='valley'?[.25,.36,.3]:tone(gcol,.9)));big(1,rT==='water'?wcol:(rT==='valley'?[.25,.36,.3]:tone(gcol,.9))); }
+  const c0=at(0), yb=Math.min(-3,Math.min(...ys)-3+minCO,hayMR?-Math.min(60,eAt(Math.max(0,Math.min(N-1,Math.round((d-Ds)/G)))))*CSX-.3:0), BIG=6000, fwd=[Math.sin(c0.b),Math.cos(c0.b)], rgt=[c0.rx,c0.rz];
+  const big=(sg,c,arr)=>{const o0=sg*350,o1=sg*BIG;quad(arr||A,[rgt[0]*o0-fwd[0]*BIG,yb,rgt[1]*o0-fwd[1]*BIG],[rgt[0]*o1-fwd[0]*BIG,yb,rgt[1]*o1-fwd[1]*BIG],[rgt[0]*o1+fwd[0]*BIG,yb,rgt[1]*o1+fwd[1]*BIG],[rgt[0]*o0+fwd[0]*BIG,yb,rgt[1]*o0+fwd[1]*BIG],c);};
+  const mC=hayMR?MR[Math.max(0,Math.min(N-1,Math.round((d-Ds)/G)))]:null;                                       // v209: el fondo lejano del lado del mar, de agua
+  const ladoC=(si,T)=>mC&&mC[si]>0?wcol:(hayCO&&CO[0]&&CO[0].c?tone(CO[0].c[si][1],.92):(T==='water'?wcol:(T==='valley'?[.25,.36,.3]:tone(gcol,.9))));
+  for(const [sg,si,T] of [[-1,0,lT],[1,1,rT]]){ if(mC&&mC[si]>0) big(sg,wcol,AW); else big(sg,ladoC(si,T)); }
   quad(A,[-BIG,yb,-BIG],[BIG,yb,-BIG],[BIG,yb,BIG],[-BIG,yb,BIG],hayCO&&CO[0]&&CO[0].c?tone(CO[0].c[1][1],.8):tone(gcol,.88)); // por debajo, por si algún hueco
   /* árboles, casas, rocas */
 
@@ -4230,7 +4304,7 @@ function mundo(S){
   // los demás (fantasma, corredores de la Carrera Virtual): dentro de lo que cubre la grilla, de lejos a cerca
   for(const q of (S.riders||[]).filter(q=>q.s>-(ATR-2)&&q.s<680).sort((a_,b_)=>b_.s-a_.s)) ciclista({s:q.s,lat:q.lat||0,jer:col(q.color||'#9fb0c0'),crank:q.crank||0,v:q.v,wd:(S.d||0)+q.s});
   const P3=ciclista({s:0,lat:0,jer:S.jersey?col(S.jersey):[.18,.44,.62],crank,v:S.v,own:true});
-  const iC=Math.max(0,Math.min(N-1,Math.round((d-Ds)/G))); return {at,A,M,R,Sh,sun:sunV,luzK:(S.luz?LZ.k:1)*(hayInf?(1-.65*IT[iC]):1),camB:C.b,cam:(()=>{
+  const iC=Math.max(0,Math.min(N-1,Math.round((d-Ds)/G))); return {at,A,AW,M,R,Sh,sun:sunV,luzK:(S.luz?LZ.k:1)*(hayInf?(1-.65*IT[iC]):1),camB:C.b,cam:(()=>{
     if(S.camMode===1){ const e0=at(-15), w=at(26); return {eye:[e0.x,e0.y+13,e0.z],tgt:[w.x,w.y,w.z],fov:55}; }          // v202: alta (como un dron, de atrás y de arriba)
     if(S.camMode===3){ const e0=at(6.5), w=at(0); return {eye:[e0.x,e0.y+1.7,e0.z],tgt:[w.x,w.y+.85,w.z],fov:55}; }        // v204: frontal (de frente, mirándote)
     if(S.camMode===4) return camDron(S,at,gHc);                                                                                  // v204: dron (tomas que se encadenan, como Kayak)
@@ -4252,7 +4326,7 @@ function draw(ctx,w,h,S){
     const sg=ctx.createLinearGradient(0,0,0,h*.62);sg.addColorStop(0,S.sc.sky[0]);sg.addColorStop(1,S.sc.sky[1]);ctx.fillStyle=sg;ctx.fillRect(0,0,w,h);
     if(typeof luzSol==='function'&&S.luz&&S.luz.k>.3){ const sv=LUZ.k; LUZ.k=S.luz.k; try{luzSol(ctx,w,h*.46,m.camB,h*1.03);}catch(_){} LUZ.k=sv; }
     if(m.W&&typeof wxCielo==='function'){ try{ wxCielo(ctx,w,h*.6,m.W,m.camB,m.TW,h*1.03); }catch(_){} }
-    flush(m.M,VP,m.fog,.00012*m.fogK);flush(m.A,VP,m.fog,.00085*m.fogK);
+    flush(m.M,VP,m.fog,.00012*m.fogK);flush(m.A,VP,m.fog,.00085*m.fogK);if(m.AW&&m.AW.length)flush(m.AW,VP,m.fog,.00028*m.fogK);
     gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-2,-60);flush(m.R,VP,m.fog,.00085*m.fogK);
     if(m.Sh.length&&m.luzK>.1){gl.polygonOffset(-5,-150);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.depthMask(false);gl.uniform1f(U.uAl,.34*m.luzK);flush(m.Sh,VP,m.fog,.00085*m.fogK);gl.depthMask(true);gl.disable(gl.BLEND);gl.uniform1f(U.uAl,1);}
     gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -4741,7 +4815,7 @@ function glVeloDraw(c2d,ctx,w,h,st){
   const sels=[$("glVeloSel"),$("repGlSel")].filter(Boolean), cur=glVeloSetting();
   sels.forEach(s=>{ s.value=cur; s.onchange=()=>{ try{ localStorage.setItem(GL_KEY,s.value); }catch(e){ log("No pude guardar la opción de gráficos: "+e.message,"#f85149"); }
     sels.forEach(o=>{ o.value=s.value; }); GLV.reset(); }; });
-  const b=$("glDiagBtn"); if(b) b.onclick=async()=>{ const t=GLV.diag()+"\n"+GLR.diag(), pre=$("glDiagTx"); pre.textContent=t; pre.style.display="block";
+  const b=$("glDiagBtn"); if(b) b.onclick=async()=>{ const t=GLV.diag()+"\n"+GLR.diag()+[...new Set([typeof fname!=="undefined"?fname:null,typeof repRouteName!=="undefined"?repRouteName:null,typeof sceneEditRoute!=="undefined"?sceneEditRoute:null])].filter(n=>n&&MAR.rutas[n]).map(n=>"\n"+n+": "+marDiag(n)).join(""), pre=$("glDiagTx");   // v209: + mar lejano pre.textContent=t; pre.style.display="block";
     try{ await navigator.clipboard.writeText(t); log("Diagnóstico de la vista 3D copiado","#3fb950"); }catch(e){ log("No pude copiar al portapapeles; el texto quedó a la vista","#f0883e"); } };
 })();
 
@@ -6147,7 +6221,7 @@ function drawRepRoad(st){
     const sc=sceneAt(repRouteName,camD), ex=glRutaExtra(repRouteName,sc), tot=replayRoute.dist[replayRoute.dist.length-1];
     const others=st.filter(x=>x.r!==camRacer&&x.d-camD>=-glCamAtrasM());
     const riders=others.map(x=>({s:x.d-camD,lat:1.1*laneSignFor(x.r),color:x.r.color,crank:x.r.crank}));
-    if(GLR.draw(ctx,w,h,{key:"r|"+repRouteName+"|"+tot,d:camD,bFn:d=>bearingRoute(replayRoute,d),eFn:d=>eleRoute(replayRoute,d),sc:sceneSuave(repRouteName,camD,sc),scFn:dd=>sceneAt(repRouteName,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:camRacer.crank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,luz:ex.luz,riders,jersey:camRacer.color})){
+    if(GLR.draw(ctx,w,h,{key:"r|"+repRouteName+"|"+tot,d:camD,bFn:d=>bearingRoute(replayRoute,d),eFn:d=>eleRoute(replayRoute,d),sc:sceneSuave(repRouteName,camD,sc),scFn:dd=>sceneAt(repRouteName,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:camRacer.crank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,luz:ex.luz,riders,jersey:camRacer.color})){
       const pr=GLR.proj(); glMarcas(ctx,others.map((x,i)=>{ const p=pr[i]; if(!p) return null; const g=Math.round(x.d-camD); return {x:p.x,y:p.y,color:x.r.color,txt:(g>=0?"+":"")+g+" m",gap:g}; }));   // v206
       return; }
     if(!GLR.ok()) glRepFalla=true;
