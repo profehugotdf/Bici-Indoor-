@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bici Indoor · v206</title>
+<title>Bici Indoor · v207</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#273040;
@@ -57,6 +57,7 @@
   textarea{width:100%;min-height:180px;font:14px/1.5 ui-monospace,monospace;color:var(--tx);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;resize:vertical}
   #woName{width:100%;font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px}
   select{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:44px}
+  select{max-width:100%;min-width:0;text-overflow:ellipsis}   /* v207: una opción larga (Conexión: "Bluetooth (FTMS…") estiraba la página a 617 px en un teléfono de 412 */
   .gap{font-size:30px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums}
   .gap.ahead{color:var(--ok)} .gap.behind{color:var(--err)}
   .lane{position:relative;height:26px;background:#0a0d12;border:1px solid var(--line);border-radius:13px;margin:8px 0}
@@ -75,7 +76,7 @@
   .progress{height:8px;background:#0a0d12;border:1px solid var(--line);border-radius:6px;overflow:hidden;margin:14px 0 4px}
   .progress > i{display:block;height:100%;background:var(--acc);width:0%}
   /* v174: la animación (vista 3D) ocupa todo el ancho de la pantalla */
-  #road{width:100vw;max-width:none;margin-left:calc(50% - 50vw);border-radius:0}
+  #road,#repRoad{width:100vw;max-width:none;margin-left:calc(50% - 50vw);border-radius:0}   /* v207: la Carrera Virtual también de borde a borde */
   canvas{width:100%;display:block;border-radius:8px;background:#0a0d12;touch-action:none}
   /* v179: la vista WebGL del velódromo va en un canvas aparte, debajo del 2D (que queda transparente y dibuja los rótulos) */
   canvas.glov{background:transparent}
@@ -120,7 +121,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Bici Indoor · v206</h1>
+  <h1>Bici Indoor · v207</h1>
   <p class="sub">Rodillo FE-C + recorrido o modo libre. Corré contra tu fantasma.</p>
 
   <!-- SETUP -->
@@ -785,6 +786,10 @@ function bigPersist(k,v){
     tx.onerror=tx.onabort=()=>{ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+((tx.error&&tx.error.message)||"error"),"#f85149"); } };
   }catch(e){ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+e.message,"#f85149"); } }
 }
+// v207: ↔️ la animación de la Carrera Virtual (#repRoad) va de borde a borde de la pantalla y su alto sale del ancho, igual que la vista en vivo
+//   (Hugo, 30-nov, captura con el dron: "quisiera que la animación se vea en el mayor ancho posible"). Se rehace al girar el teléfono.
+//   De paso: el selector de Conexión (opción "Bluetooth (FTMS — rodillos smart en general)") hacía la página más ancha que la pantalla
+//   (617 px en un teléfono de 412), lo que permitía correrla de costado; los <select> ya no pasan del ancho.
 // v206: 🏷️ carteles discretos (Hugo, 29-nov, captura de la Carrera Virtual con dron: "¿cómo podemos hacer para disfrutar más de ver a los
 //   ciclistas que la distancia que muestran los carteles?"; eligió "carteles chicos y discretos"). `glMarcas`: un puntito del color del corredor
 //   sobre la cabeza y la distancia (chica, sin fondo) solo en el más cercano. En la Carrera Virtual (ruta y velódromo, WebGL y 2D de respaldo) y en
@@ -6115,7 +6120,10 @@ function applyRepView(){
 }
 function updateCamBtn(){ const r=repRacers[repCam];
   if(r) $("repCamBtn").innerHTML=`Cámara: <span style="color:${r.color}">●</span> ${repLabel(r.sess)}`; }
-function fitRepRoad(){ repRoadCtx=fit($("repRoad")); }
+// v207 (Hugo, 30-nov: "quisiera que la animación se vea en el mayor ancho posible"): como la vista en vivo (v174), de borde a borde y con el alto
+// sacado del ancho (proporción 356:240). Antes quedaba dentro de la tarjeta con 220 px fijos.
+function fitRepRoad(){ const c=$("repRoad"); c.style.height=Math.round((c.clientWidth||356)*240/356)+"px"; repRoadCtx=fit(c); }
+window.addEventListener("resize",()=>{ if(repRoadCtx&&!$("repRoad").classList.contains("hidden")){ fitRepRoad(); try{ if(repRacers.length) renderReplay(); }catch(e){ console.warn(e); } } });
 function drawRepRoad(st){
   if(!repRoadCtx||repRoadCtx.w<10) fitRepRoad();
   if(!repRoadCtx||repRoadCtx.w<10) return;
