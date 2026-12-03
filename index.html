@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bici Indoor · v210</title>
+<title>Bici Indoor · v211</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#273040;
@@ -121,7 +121,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Bici Indoor · v210</h1>
+  <h1>Bici Indoor · v211</h1>
   <p class="sub">Rodillo FE-C + recorrido o modo libre. Corré contra tu fantasma.</p>
 
   <!-- SETUP -->
@@ -5759,13 +5759,15 @@ $("zoneModel").addEventListener("change",()=>{ setZoneModel(parseInt($("zoneMode
 loadCfg(); setZoneModel(parseInt(($("zoneModel").value)||"7",10)); updateHrMaxHint();
 
 // v175: pulso en vivo con el color de su zona (Hugo: "en bici y en correr, el pulso en vivo con los colores de cada zona").
-// Zonas por % del umbral de pulso (el propio de Bici, o el compartido): Z1 <85, Z2 85–89, Z3 90–94, Z4 95–99, Z5 ≥100 (como Friel, igual que Correr).
+// v211: zonas de Friel para CICLISMO (% del umbral de pulso de bici, el propio o el compartido): Z1 <81, Z2 81–89, Z3 90–93, Z4 94–99,
+// Z5 ≥100 — las mismas de HRZ (historial y resumen) y de Mi plan para bici. Antes acá iban las de carrera (85/90/95/100) y una misma
+// pulsación podía salir Z1 en vivo y Z2 en el historial (Hugo, 3-dic, eligió "Friel de ciclismo para bici" en Bici y en Mi plan).
 // Sin umbral cargado se usa el % de la FC máx en uso (Z1 <60, Z2 60–69, Z3 70–79, Z4 80–89, Z5 ≥90) y el rótulo lo aclara.
 const HR_ZCOL=["","79,216,196","111,221,142","232,210,75","240,139,60","255,90,95"];
 let _hrZCache={t:0,u:null};
 function hrZonaDe(hr,umbral,fcmax){
   if(!(hr>0)) return {z:0,porMax:false};
-  if(umbral>0){ const r=hr/umbral; return {z:r<.85?1:r<.90?2:r<.95?3:r<1?4:5,porMax:false}; }
+  if(umbral>0){ const r=hr/umbral; let z=1; for(let i=1;i<=5;i++) if(r>=HRZ.lo[i]) z=i; return {z,porMax:false}; } // v211: misma tabla que HRZ
   if(fcmax>0){ const r=hr/fcmax; return {z:r<.6?1:r<.7?2:r<.8?3:r<.9?4:5,porMax:true}; }
   return {z:0,porMax:false};
 }
