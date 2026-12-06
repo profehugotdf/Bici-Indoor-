@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bici Indoor · v211</title>
+<title>Bici Indoor · v212</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#273040;
@@ -121,7 +121,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Bici Indoor · v211</h1>
+  <h1>Bici Indoor · v212</h1>
   <p class="sub">Rodillo FE-C + recorrido o modo libre. Corré contra tu fantasma.</p>
 
   <!-- SETUP -->
@@ -5452,7 +5452,11 @@ function pauseRide(){
 // ================= Zonas y desempeños pico (v151) =================
 // Se calculan al terminar y se GUARDAN en la sesión (con el FTP / umbral de ese día), así se ven desde el
 // historial y sobreviven a la poda de muestras. Zonas de pulso: modelo de Friel para ciclismo (% del umbral).
-const HRZ={lo:[0,0,0.81,0.90,0.94,1.00],name:{1:"Recuperación",2:"Aeróbico",3:"Tempo",4:"Umbral",5:"Anaeróbico"},
+// v212 (Hugo, 6-dic: "consistente y adecuada para cada disciplina y que no genere confusiones en Garmin"): los CORTES no cambian (ya son la tabla de
+// Friel para ciclismo: 81/90/94/100 % del umbral); cambian los NOMBRES, que eran "Umbral" para la Z4 (está por debajo del umbral) y "Anaeróbico"
+// para toda la Z5 (que incluye el umbral y la capacidad aeróbica). Ahora Z4 "Subumbral" y Z5 "Umbral y superior", igual que Correr y Mi plan.
+// Las zonas de POTENCIA (ZDEF, Coggan) no se tocan: ahí "Umbral" sí es la Z4 (90–105 % del FTP).
+const HRZ={lo:[0,0,0.81,0.90,0.94,1.00],name:{1:"Recuperación",2:"Aeróbico",3:"Tempo",4:"Subumbral",5:"Umbral y superior"},
   col:{1:"#4fd1c5",2:"#6ee07b",3:"#e3c53f",4:"#f0883e",5:"#ff5c5c"}};
 const PEAKS_P=[["p5",5,"5 s"],["p60",60,"1 min"],["p300",300,"5 min"],["p1200",1200,"20 min"]];
 const PEAKS_T=[["t1000",1000,"1 km"],["t4000",4000,"4 km"],["t10000",10000,"10 km"]];
