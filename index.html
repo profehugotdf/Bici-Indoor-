@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bici Indoor · v212</title>
+<title>Bici Indoor · v213</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#273040;
@@ -121,8 +121,16 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Bici Indoor · v212</h1>
+  <h1>Bici Indoor · v213</h1>
   <p class="sub">Rodillo FE-C + recorrido o modo libre. Corré contra tu fantasma.</p>
+  <!-- v213: aviso cuando la app se abrió adentro de WhatsApp (u otra app): ahí no hay Bluetooth ni USB -->
+  <div id="appAjena" class="card hidden" style="border-color:#f0883e">
+    <div style="font-weight:700;color:#f0883e;margin-bottom:6px">⚠️ Estás viendo la app adentro de <span id="appAjenaQue">otra app</span></div>
+    <div style="font-size:14px;margin-bottom:10px">Ahí no se puede conectar el rodillo ni los sensores (no hay Bluetooth ni USB). Abrila en <b>Brave</b> o <b>Chrome</b>.</div>
+    <button class="primary full" id="appAjenaAbrir">Abrir en el navegador</button>
+    <div style="color:var(--dim);font-size:13px;margin-top:8px">Si el botón no hace nada: tocá <b>⋮</b> (arriba a la derecha) → <b>Abrir en el navegador</b> (o "Abrir en Chrome"). También podés copiar el link y pegarlo en Brave.</div>
+    <button class="full" id="appAjenaCopiar" style="margin-top:8px">Copiar el link</button>
+  </div>
 
   <!-- SETUP -->
   <div class="card" id="setup">
@@ -812,6 +820,10 @@
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
+// v213: al saltar de WhatsApp al navegador, lo que iba después del # viaja en ?h= (en un link intent:// no puede ir un #): lo devuelvo a su lugar
+// antes de que nadie lea location.hash (invitación a la sala, rutas de Rumbo).
+try{ const q=new URLSearchParams(location.search), h=q.get("h"); if(h&&h.charAt(0)==="#"){ q.delete("h"); const r=q.toString(); history.replaceState(null,"",location.pathname+(r?"?"+r:"")+h); } }catch(e){ console.warn(e); }
+const HASH_INICIO=location.hash;   // el # con que se abrió la app (después se borra: la invitación lo saca)
 // ================= Base interna IndexedDB para lo pesado (v158) =================
 // Sesiones y rutas se guardan en IndexedDB en vez del almacenamiento común (localStorage), que tiene ~5 MB y es
 // COMPARTIDO por todas las apps de profehugotdf.github.io: así Bici no lo llena y deja lugar para las demás.
@@ -828,6 +840,10 @@ function bigPersist(k,v){
     tx.onerror=tx.onabort=()=>{ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+((tx.error&&tx.error.message)||"error"),"#f85149"); } };
   }catch(e){ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+e.message,"#f85149"); } }
 }
+// v213: 📱 abierta adentro de WhatsApp (Hugo, 16-dic, captura de un link de WhatsApp con "Este navegador no soporta Web Bluetooth": "¿se puede
+//   solucionar esto?"). El navegador interno de WhatsApp/Instagram/Facebook/Telegram no tiene Bluetooth ni USB: no hay forma de conectar el rodillo ahí.
+//   Ahora la app lo detecta (`appAjena`), muestra un aviso arriba con "Abrir en el navegador" (link intent:// de Android que lleva el # en ?h=, así no
+//   se pierde la invitación a la sala) y "Copiar el link"; los mensajes de Conectar lo explican; la invitación a la sala avisa que se abra en Brave/Chrome.
 // v210: 🌐 SALA EN VIVO (Hugo, 30-nov: "mi hermano que vive en Andorra quiere pedalear en simultáneo en el mismo recorrido… ¿se podría hacer una
 //   sesión en vivo? ¿con Cloudflare o algo por el estilo?", "¿y con tres o cuatro?", "pulso también"). Servidor en `sala/` (Cloudflare Worker + Durable
 //   Object, plan gratis; instrucciones en sala/LEEME.md). En la app: Más → En vivo con otros. El creador manda la ruta y larga con cuenta de 10 s (hora
@@ -1050,7 +1066,7 @@ async function connect(){
   else { conn="ant"; await connectAnt(); }
 }
 async function connectAnt(){
-  if(!("usb" in navigator)){msg("Este navegador no soporta WebUSB (usá Brave/Chrome).");return;}
+  if(!("usb" in navigator)){msg(appAjena()?"Estás adentro de "+appAjena()+": ahí no hay USB. Abrí la app en Brave o Chrome (botón de arriba).":"Este navegador no soporta WebUSB (usá Brave/Chrome).");if(appAjena())appAjenaMostrar(true);return;}
   try{
     const dev=await navigator.usb.requestDevice({filters:FILTERS});
     await openDevice(dev);
@@ -1241,7 +1257,7 @@ async function sendTargetPowerBle(w){ if(!bleControl)return;
   const b=new DataView(new ArrayBuffer(3)); b.setUint8(0,0x05); b.setInt16(1,Math.max(0,Math.round(w)),true);
   try{ await bleControl.writeValueWithResponse(b.buffer); }catch(_){} }
 async function connectBle(){
-  if(!navigator.bluetooth){msg("Este navegador no soporta Web Bluetooth (usá Brave/Chrome; no anda en iPhone).");return;}
+  if(!navigator.bluetooth){msg(appAjena()?"Estás adentro de "+appAjena()+": ahí no hay Bluetooth. Abrí la app en Brave o Chrome (botón de arriba).":"Este navegador no soporta Web Bluetooth (usá Brave/Chrome; no anda en iPhone).");if(appAjena())appAjenaMostrar(true);return;}
   try{
     bleDevice=await navigator.bluetooth.requestDevice({
       filters:[{services:['fitness_machine']}],
@@ -7696,6 +7712,21 @@ function navbArmar(cfg) {
 }
 /*NAVB-FIN*/
 
+/* v213: app abierta ADENTRO de otra app (Hugo, 16-dic: captura de un link abierto desde WhatsApp, con "Este navegador no soporta Web Bluetooth",
+   "¿se puede solucionar esto?"). El navegador interno de WhatsApp, Instagram, Facebook, Telegram… es un WebView de Android: no tiene Web Bluetooth
+   ni WebUSB, así que no hay manera de conectar el rodillo desde ahí. Lo que sí se puede: darse cuenta y ofrecer abrirla en el navegador de verdad
+   con un link intent:// de Android, que conserva lo que venía después del # (invitación a la sala, ruta de Rumbo) en ?h=. */
+function appAjena(){ const u=navigator.userAgent||""; if(!/Android/i.test(u)) return "";
+  if(/WhatsApp/i.test(u)) return "WhatsApp"; if(/Instagram/i.test(u)) return "Instagram"; if(/FBAN|FBAV|FB_IAB/i.test(u)) return "Facebook"; if(/Telegram/i.test(u)) return "Telegram";
+  if(/; wv\)/.test(u)||(!navigator.bluetooth&&!navigator.usb)) return "otra app"; return ""; }
+function appAjenaLink(){ return location.origin+location.pathname+(HASH_INICIO?"?h="+encodeURIComponent(HASH_INICIO):""); }
+function appAjenaMostrar(on){ const e=$("appAjena"); if(!e) return; e.classList.toggle("hidden",!on); if(on){ $("appAjenaQue").textContent=appAjena()||"otra app"; } }
+$("appAjenaAbrir").onclick=()=>{ const L=appAjenaLink(), sin=L.replace(/^https?:\/\//,"");
+  // sin paquete: abre el navegador que el teléfono tenga por defecto (Brave, Chrome…); si no hay manera, vuelve al mismo link
+  location.href="intent://"+sin+"#Intent;scheme=https;S.browser_fallback_url="+encodeURIComponent(L)+";end"; };
+$("appAjenaCopiar").onclick=async()=>{ const L=appAjenaLink(); try{ await navigator.clipboard.writeText(L); alert("Link copiado: abrí Brave o Chrome y pegalo en la barra de direcciones."); }catch(e){ prompt("Copiá el link y pegalo en Brave o Chrome:",L); } };
+if(appAjena()) appAjenaMostrar(true);
+
 /* ===================== v210: 🌐 SALA EN VIVO =====================
    (Hugo, 30-nov: "mi hermano que vive en Andorra quiere pedalear en simultáneo en el mismo recorrido… ¿se podría hacer una sesión en vivo?
    ¿con Cloudflare o algo así?" y después "¿y con tres o cuatro?" y "pulso también").
@@ -7866,7 +7897,7 @@ $("salaUnir").onclick=()=>{ const c=$("salaCodigo").value.trim().toUpperCase().r
 $("salaLargar").onclick=()=>{ refreshStart(); if($("start").disabled&&!confirm("Tu rodillo no está conectado. ¿Largar igual?")) return; salaMandar({t:"largar"}); };
 $("salaSalir").onclick=salaSalir;
 $("salaInvitar").onclick=async()=>{ const url=location.origin+location.pathname+"#sala="+SALA.codigo+"@"+encodeURIComponent(SALA.srv);
-  const txt="Pedaleemos juntos en Bici Indoor: sala "+SALA.codigo+(SALA.ruta?" ("+SALA.ruta.nombre.replace(/\.gpx$/i,"")+")":"")+". Abrí este link: "+url;
+  const txt="Pedaleemos juntos en Bici Indoor: sala "+SALA.codigo+(SALA.ruta?" ("+SALA.ruta.nombre.replace(/\.gpx$/i,"")+")":"")+". Abrí este link en Brave o Chrome (si se abre adentro de WhatsApp, tocá ⋮ → Abrir en el navegador): "+url;
   try{ if(navigator.share){ await navigator.share({title:"Sala de Bici Indoor",text:txt}); return; } }catch(e){ if(e&&e.name==="AbortError") return; }
   try{ await navigator.clipboard.writeText(txt); alert("Invitación copiada: pegala en WhatsApp."); }catch(e){ prompt("Copiá la invitación:",txt); } };
 $("salaProbar").onclick=async()=>{ const srv=salaSrvNorm($("salaSrv").value); if(!srv){ alert("Escribí la dirección."); return; }
