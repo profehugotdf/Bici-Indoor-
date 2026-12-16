@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bici Indoor · v214</title>
+<title>Bici Indoor · v215</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#273040;
@@ -121,7 +121,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Bici Indoor · v214</h1>
+  <h1>Bici Indoor · v215</h1>
   <p class="sub">Rodillo FE-C + recorrido o modo libre. Corré contra tu fantasma.</p>
   <!-- v213: aviso cuando la app se abrió adentro de WhatsApp (u otra app): ahí no hay Bluetooth ni USB -->
   <div id="appAjena" class="card hidden" style="border-color:#f0883e">
@@ -855,6 +855,9 @@ function bigPersist(k,v){
     tx.onerror=tx.onabort=()=>{ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+((tx.error&&tx.error.message)||"error"),"#f85149"); } };
   }catch(e){ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+e.message,"#f85149"); } }
 }
+// v215: 🚲 rodillos que por Bluetooth no tienen FTMS (Hugo, 16-dic: el BKOOL Smart Pro del hermano se conecta al iPhone, y en Zwift por
+//   Bluetooth aparece como "Fuente de potencia" pero "Resistencia: Buscar"). Antes la app solo listaba rodillos FTMS, así que ese no aparecía.
+//   Ahora también se conecta por Cycling Power (y por nombre BKOOL): potencia y cadencia, sin manejar la resistencia, y lo avisa.
 // v214: 📱 iPhone (Hugo, 16-dic, captura del hermano: "¿se puede solucionar esto? Mi hermano usa iPhone y Safari"). En el iPhone ningún navegador
 //   tiene Web Bluetooth (Apple). Aviso arriba (`#iosAviso`) con los pasos para usar Bluefy (navegador gratis con Web Bluetooth) y el link para copiar
 //   (con la invitación a la sala); en Bluefy la conexión pasa sola a Bluetooth y las escrituras BLE usan writeValue si falta writeValueWithResponse.
@@ -1281,8 +1284,9 @@ async function connectBle(){
   if(!navigator.bluetooth&&esIOS()){ msg("En iPhone hace falta abrir la app en Bluefy (mirá el aviso de arriba)."); iosAvisoMostrar(true); scrollTop(); return; }   // v214
   if(!navigator.bluetooth){msg(appAjena()?"Estás adentro de "+appAjena()+": ahí no hay Bluetooth. Abrí la app en Brave o Chrome (botón de arriba).":"Este navegador no soporta Web Bluetooth (usá Brave/Chrome; no anda en iPhone).");if(appAjena())appAjenaMostrar(true);return;}
   try{
+    // v215: también rodillos que por Bluetooth solo mandan potencia (servicio Cycling Power, sin FTMS), como el BKOOL Smart Pro
     bleDevice=await navigator.bluetooth.requestDevice({
-      filters:[{services:['fitness_machine']}],
+      filters:[{services:['fitness_machine']},{services:['cycling_power']},{namePrefix:'BKOOL'},{namePrefix:'Bkool'},{namePrefix:'bkool'}],
       optionalServices:['fitness_machine','cycling_power','heart_rate']
     });
     bleDevice.addEventListener('gattserverdisconnected',onBleDisconnect);
@@ -1290,13 +1294,23 @@ async function connectBle(){
     lastRxAt=performance.now();
     sawTrainer=true; $("connect").textContent="Rodillo conectado (BT)";
     setState("Rodillo BT conectado","live");
-    log("FTMS conectado: "+(bleDevice.name||"rodillo"),"#3fb950");
+    if(bleSoloPot){ log("Conectado por Bluetooth: "+(bleDevice.name||"rodillo")+". Este rodillo por Bluetooth solo manda potencia y cadencia: la app NO puede cambiarle la resistencia (las subidas no se sienten; usá los cambios). Con ANT+ (stick USB) sí se puede.","#f0883e");
+      setState("Rodillo BT: solo potencia (sin resistencia)","live"); }
+    else log("FTMS conectado: "+(bleDevice.name||"rodillo"),"#3fb950");
     afterReconnect();
   }catch(e){ log("BT: "+e.message,"#f85149"); setState("Error de conexión BT","err"); }
 }
+let bleSoloPot=false;   // v215: conectado por Cycling Power (sin control de resistencia)
 async function bleSetup(){
   const server=await bleDevice.gatt.connect();
-  const ftms=await server.getPrimaryService('fitness_machine');
+  let ftms=null; try{ ftms=await server.getPrimaryService('fitness_machine'); }catch(e){ console.warn("sin FTMS",e); }
+  if(!ftms){   // v215: sin FTMS → potencia y cadencia por Cycling Power (0x1818), sin manejar la resistencia
+    let cps; try{ cps=await server.getPrimaryService('cycling_power'); }catch(e){ throw new Error("este rodillo no ofrece por Bluetooth ni FTMS ni potencia (Cycling Power)"); }
+    const m=await cps.getCharacteristic('cycling_power_measurement'); await m.startNotifications();
+    m.addEventListener('characteristicvaluechanged',e=>{lastRxAt=performance.now();parseCpm(e.target.value);});
+    bleControl=null; bleSoloPot=true; connected=true; return;
+  }
+  bleSoloPot=false;
   const bike=await ftms.getCharacteristic('indoor_bike_data');
   await bike.startNotifications();
   bike.addEventListener('characteristicvaluechanged',e=>{lastRxAt=performance.now();parseBikeData(e.target.value);});
@@ -1315,6 +1329,16 @@ function parseBikeData(dv){
   if(flags&0x0010) o+=3;      // total distance
   if(flags&0x0020) o+=2;      // resistance
   if(flags&0x0040){ curPower=dv.getInt16(o,true); o+=2; } // inst power
+}
+// v215: Cycling Power Measurement: potencia instantánea y cadencia de las vueltas del pedal (si las manda)
+const CPM={rev:null,t:null,at:0};
+function parseCpm(dv){
+  const f=dv.getUint16(0,true); curPower=Math.max(0,dv.getInt16(2,true)); let o=4;
+  if(f&0x01) o+=1; if(f&0x04) o+=2; if(f&0x10) o+=6;
+  if((f&0x20)&&dv.byteLength>=o+4){ const rev=dv.getUint16(o,true), t=dv.getUint16(o+2,true), now=performance.now();
+    if(CPM.rev!=null){ const dr=(rev-CPM.rev+65536)%65536, dt=((t-CPM.t+65536)%65536)/1024;
+      if(dr>0&&dt>0){ const c=dr/dt*60; if(c<250){ curCad=Math.round(c); CPM.at=now; } } else if(now-CPM.at>3000) curCad=0; }
+    CPM.rev=rev; CPM.t=t; }
 }
 function onBleDisconnect(){
   if(conn!=="ble")return;
