@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bici Indoor · v213</title>
+<title>Bici Indoor · v214</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#273040;
@@ -121,7 +121,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Bici Indoor · v213</h1>
+  <h1>Bici Indoor · v214</h1>
   <p class="sub">Rodillo FE-C + recorrido o modo libre. Corré contra tu fantasma.</p>
   <!-- v213: aviso cuando la app se abrió adentro de WhatsApp (u otra app): ahí no hay Bluetooth ni USB -->
   <div id="appAjena" class="card hidden" style="border-color:#f0883e">
@@ -130,6 +130,21 @@
     <button class="primary full" id="appAjenaAbrir">Abrir en el navegador</button>
     <div style="color:var(--dim);font-size:13px;margin-top:8px">Si el botón no hace nada: tocá <b>⋮</b> (arriba a la derecha) → <b>Abrir en el navegador</b> (o "Abrir en Chrome"). También podés copiar el link y pegarlo en Brave.</div>
     <button class="full" id="appAjenaCopiar" style="margin-top:8px">Copiar el link</button>
+  </div>
+
+  <!-- v214: iPhone (Safari y cualquier navegador del iPhone): sin Web Bluetooth. La salida es Bluefy. -->
+  <div id="iosAviso" class="card hidden" style="border-color:#f0883e">
+    <div style="font-weight:700;color:#f0883e;margin-bottom:6px">📱 En iPhone, Safari no puede conectar el rodillo</div>
+    <div style="font-size:14px;margin-bottom:8px">Apple no deja que las páginas web usen Bluetooth en Safari (y en el iPhone Chrome y Brave son Safari por dentro). La salida es un navegador gratis que sí lo tiene: <b>Bluefy – Web BLE Browser</b>.</div>
+    <ol style="font-size:14px;margin:0 0 10px 18px;padding:0">
+      <li>Instalá <b>Bluefy</b> desde el App Store.</li>
+      <li>Tocá <b>Copiar el link</b> (si te mandaron una invitación a una sala, el link la conserva).</li>
+      <li>Abrí Bluefy, pegá el link en la barra de arriba y entrá.</li>
+      <li>En <b>Conexión</b> elegí <b>Bluetooth</b> y tocá Conectar rodillo. La banda de pulso también va por Bluetooth.</li>
+    </ol>
+    <a class="btn" id="iosBluefy" href="https://apps.apple.com/app/id1492822055" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;padding:12px;border-radius:12px;background:var(--acc);color:#04121c;font-weight:700">Bluefy en el App Store</a>
+    <button class="full" id="iosCopiar" style="margin-top:8px">Copiar el link</button>
+    <div style="color:var(--dim);font-size:12px;margin-top:8px">Hace falta un rodillo con Bluetooth (FTMS, la mayoría de los smart). El stick ANT+ por USB no anda en iPhone. Tus sesiones quedan guardadas en Bluefy, no en Safari: usala siempre desde ahí.</div>
   </div>
 
   <!-- SETUP -->
@@ -840,6 +855,9 @@ function bigPersist(k,v){
     tx.onerror=tx.onabort=()=>{ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+((tx.error&&tx.error.message)||"error"),"#f85149"); } };
   }catch(e){ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+e.message,"#f85149"); } }
 }
+// v214: 📱 iPhone (Hugo, 16-dic, captura del hermano: "¿se puede solucionar esto? Mi hermano usa iPhone y Safari"). En el iPhone ningún navegador
+//   tiene Web Bluetooth (Apple). Aviso arriba (`#iosAviso`) con los pasos para usar Bluefy (navegador gratis con Web Bluetooth) y el link para copiar
+//   (con la invitación a la sala); en Bluefy la conexión pasa sola a Bluetooth y las escrituras BLE usan writeValue si falta writeValueWithResponse.
 // v213: 📱 abierta adentro de WhatsApp (Hugo, 16-dic, captura de un link de WhatsApp con "Este navegador no soporta Web Bluetooth": "¿se puede
 //   solucionar esto?"). El navegador interno de WhatsApp/Instagram/Facebook/Telegram no tiene Bluetooth ni USB: no hay forma de conectar el rodillo ahí.
 //   Ahora la app lo detecta (`appAjena`), muestra un aviso arriba con "Abrir en el navegador" (link intent:// de Android que lleva el # en ?h=, así no
@@ -1061,6 +1079,7 @@ async function openDevice(dev){
   rxBuf=[]; readLoop();
 }
 async function connect(){
+  if(esIOS()&&!navigator.bluetooth){ msg("En iPhone hace falta abrir la app en Bluefy (mirá el aviso de arriba)."); iosAvisoMostrar(true); scrollTop(); return; }   // v214
   const type=$("connType")?$("connType").value:"ant";
   if(type==="ble"){ conn="ble"; await connectBle(); }
   else { conn="ant"; await connectAnt(); }
@@ -1248,15 +1267,18 @@ async function sendGradeBle(g){
   const b=new DataView(new ArrayBuffer(7));
   b.setUint8(0,0x11); b.setInt16(1,0,true); b.setInt16(3,Math.round(g*100),true);
   b.setUint8(5,40); b.setUint8(6,51); // Crr 0.004, Cw 0.51
-  try{ await bleControl.writeValueWithResponse(b.buffer); }catch(_){}
+  try{ await bleEscribir(bleControl,b.buffer); }catch(_){}
 }
 function sendTargetPower(w){ if(conn==="ble") sendTargetPowerBle(w); else sendTargetPowerAnt(w); }
 function sendTargetPowerAnt(w){ const v=Math.max(0,Math.round(w*4)); // 0.25 W units
   send(antMsg(M.ACK,[CH,0x31,0xFF,0xFF,0xFF,0xFF,0xFF,v&0xFF,(v>>8)&0xFF])); }
 async function sendTargetPowerBle(w){ if(!bleControl)return;
   const b=new DataView(new ArrayBuffer(3)); b.setUint8(0,0x05); b.setInt16(1,Math.max(0,Math.round(w)),true);
-  try{ await bleControl.writeValueWithResponse(b.buffer); }catch(_){} }
+  try{ await bleEscribir(bleControl,b.buffer); }catch(_){} }
+// v214: escribir en una característica BLE; algunos navegadores (Bluefy en iPhone, versiones viejas) no tienen writeValueWithResponse
+function bleEscribir(ch,buf){ return ch.writeValueWithResponse?ch.writeValueWithResponse(buf):ch.writeValue(buf); }
 async function connectBle(){
+  if(!navigator.bluetooth&&esIOS()){ msg("En iPhone hace falta abrir la app en Bluefy (mirá el aviso de arriba)."); iosAvisoMostrar(true); scrollTop(); return; }   // v214
   if(!navigator.bluetooth){msg(appAjena()?"Estás adentro de "+appAjena()+": ahí no hay Bluetooth. Abrí la app en Brave o Chrome (botón de arriba).":"Este navegador no soporta Web Bluetooth (usá Brave/Chrome; no anda en iPhone).");if(appAjena())appAjenaMostrar(true);return;}
   try{
     bleDevice=await navigator.bluetooth.requestDevice({
@@ -1280,7 +1302,7 @@ async function bleSetup(){
   bike.addEventListener('characteristicvaluechanged',e=>{lastRxAt=performance.now();parseBikeData(e.target.value);});
   bleControl=await ftms.getCharacteristic('fitness_machine_control_point');
   try{ await bleControl.startNotifications(); }catch(_){}
-  await bleControl.writeValueWithResponse(Uint8Array.of(0x00)); // request control
+  await bleEscribir(bleControl,Uint8Array.of(0x00)); // request control
   connected=true;
 }
 function parseBikeData(dv){
@@ -1306,7 +1328,7 @@ async function reconnectBle(){
   catch(e){ log("Reconexión BT falló: "+e.message,"#f85149"); showReconnect(true); }
 }
 async function connectHrBle(){
-  if(!navigator.bluetooth){msg("Sin Web Bluetooth");return;}
+  if(!navigator.bluetooth){ if(esIOS()){ msg("En iPhone hace falta abrir la app en Bluefy (mirá el aviso de arriba)."); iosAvisoMostrar(true); scrollTop(); } else msg("Sin Web Bluetooth"); return; }   // v214: + iPhone
   try{
     const d=await navigator.bluetooth.requestDevice({filters:[{services:['heart_rate']}]});
     const s=await d.gatt.connect();
@@ -7726,6 +7748,16 @@ $("appAjenaAbrir").onclick=()=>{ const L=appAjenaLink(), sin=L.replace(/^https?:
   location.href="intent://"+sin+"#Intent;scheme=https;S.browser_fallback_url="+encodeURIComponent(L)+";end"; };
 $("appAjenaCopiar").onclick=async()=>{ const L=appAjenaLink(); try{ await navigator.clipboard.writeText(L); alert("Link copiado: abrí Brave o Chrome y pegalo en la barra de direcciones."); }catch(e){ prompt("Copiá el link y pegalo en Brave o Chrome:",L); } };
 if(appAjena()) appAjenaMostrar(true);
+
+/* v214: iPhone (Hugo, 16-dic: captura de su hermano con "Este navegador no soporta Web Bluetooth", "¿se puede solucionar esto? Mi hermano usa
+   iPhone y Safari"). En iOS todos los navegadores son WebKit y ninguno tiene Web Bluetooth ni WebUSB; no hay arreglo desde la página. Lo que hay:
+   Bluefy (navegador gratis del App Store con Web Bluetooth). Si es iPhone/iPad sin navigator.bluetooth: aviso con los pasos y el link para copiar
+   (conserva la invitación a la sala). Si ya está en Bluefy (hay Bluetooth pero no USB): la conexión pasa sola a Bluetooth. */
+function esIOS(){ const u=navigator.userAgent||""; return /iPhone|iPad|iPod/i.test(u)||(/Macintosh/i.test(u)&&navigator.maxTouchPoints>1); }
+function iosAvisoMostrar(on){ const e=$("iosAviso"); if(e) e.classList.toggle("hidden",!on); }
+$("iosCopiar").onclick=async()=>{ const L=appAjenaLink(); try{ await navigator.clipboard.writeText(L); alert("Link copiado. Abrí Bluefy y pegalo en la barra de arriba."); }catch(e){ prompt("Copiá el link y pegalo en Bluefy:",L); } };
+if(esIOS()&&!navigator.bluetooth) iosAvisoMostrar(true);
+if(navigator.bluetooth&&!navigator.usb&&$("connType").value!=="ble"){ $("connType").value="ble"; conn="ble"; try{ saveCfg(); }catch(e){ console.warn(e); } }
 
 /* ===================== v210: 🌐 SALA EN VIVO =====================
    (Hugo, 30-nov: "mi hermano que vive en Andorra quiere pedalear en simultáneo en el mismo recorrido… ¿se podría hacer una sesión en vivo?
