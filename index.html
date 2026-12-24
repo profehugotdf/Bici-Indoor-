@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bici Indoor · v218</title>
+<title>Bici Indoor · v219</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#273040;
@@ -121,7 +121,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Bici Indoor · v218</h1>
+  <h1>Bici Indoor · v219</h1>
   <p class="sub">Rodillo FE-C + recorrido o modo libre. Corré contra tu fantasma.</p>
   <!-- v213: aviso cuando la app se abrió adentro de WhatsApp (u otra app): ahí no hay Bluetooth ni USB -->
   <div id="appAjena" class="card hidden" style="border-color:#f0883e">
@@ -855,6 +855,7 @@ function bigPersist(k,v){
     tx.onerror=tx.onabort=()=>{ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+((tx.error&&tx.error.message)||"error"),"#f85149"); } };
   }catch(e){ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+e.message,"#f85149"); } }
 }
+// v219: 🛰️ suelo real (Hugo, 24-dic: "No veo la opción del nuevo relieve"): lo había hecho otra conversación en prueba.html sobre la v215 y nunca pasó a la app. Ahora está adentro, adaptado a la vista de v216–v218: la posición de cada muestra en la foto (teselas z17, base múltiplo de 64) se calcula al armar el tramo de 60 m (`GX`, `TG`, `RG`) y va a la placa de video junto con el terreno (`TE`) y la banquina de ripio (`RB`); se dibuja con un programa aparte (`SU`: foto satelital cerca z17 y lejos z14, grano de pasto/tierra/asfalto con ruido) que también tiene viento, sombras de nubes, luz de la hora y luces propias. Botón "🛰️ Suelo: nuevo / 🎨 Suelo: antes" junto a la luz (`bici_gl_suelo`, prendido). Solo con paisaje real y ruta con coordenadas (`geoFn`). Se borró prueba.html.
 // v218: 🚁 velódromo techado (Hugo, 24-dic: "la cámara tiembla al chocar con el techo del velódromo"). El dron se acercaba a saltos de 25 % y se corregía sobre la
 //   posición ya suavizada: cada cuadro el suavizado la llevaba hacia afuera y la corrección la volvía a meter (en la prueba: saltos de hasta 20 m por cuadro y cientos de
 //   idas y vueltas por minuto). Ahora `veloDronLibre` busca de forma continua cuánto acercarse, se aplica a la toma pedida ANTES del suavizado, el acercamiento cambia
@@ -1927,8 +1928,11 @@ function glCamFila(id){ const el=$(id); if(!el) return; el.innerHTML="";
     b.style.cssText="flex:1 1 30%;min-height:40px;padding:6px 4px;font-size:13px"; b.onclick=()=>glCamPoner(k); el.appendChild(b); });
   { const b=document.createElement("button"); b.type="button"; b.className="glHoraBtn"; b.style.cssText="flex:1 1 30%;min-height:40px;padding:6px 4px;font-size:13px";   // v217: luz de la hora real o siempre de día
     b.onclick=()=>{ try{ localStorage.setItem(GL_HORA_KEY,glHoraReal()?"dia":"real"); }catch(e){ msg("No pude guardar el ajuste: "+e.message); } glHoraBtns(); glCamPoner(glCamVal); }; el.appendChild(b); glHoraBtns(); }
+  { const b=document.createElement("button"); b.type="button"; b.className="glSueloBtn"; b.style.cssText="flex:1 1 30%;min-height:40px;padding:6px 4px;font-size:13px";   // v219: comparar el suelo nuevo con el de antes
+    b.onclick=()=>{ try{ localStorage.setItem(SUELO_KEY,sueloOn()?"0":"1"); }catch(e){ msg("No pude guardar el ajuste: "+e.message); } glSueloBtns(); glCamPoner(glCamVal); }; el.appendChild(b); glSueloBtns(); }
   glCamPoner(glCamVal); }
 function glHoraBtns(){ document.querySelectorAll(".glHoraBtn").forEach(b=>{ b.textContent=glHoraReal()?"🕒 Luz: hora real":"☀️ Luz: siempre de día"; }); }
+function glSueloBtns(){ document.querySelectorAll(".glSueloBtn").forEach(b=>{ b.textContent=sueloOn()?"🛰️ Suelo: nuevo":"🎨 Suelo: antes"; }); }
 function glRutaOn(){ try{ return localStorage.getItem(GL_RUTA_KEY)!=="0"; }catch(e){ return true; } }
 let scenePrevRAF=null, scenePrevLast=0, scenePrevPlaying=false, scenePrevCrank=0, scenePrevFrame=0;
 const SCENE_PREV_SPEED=25/3.6;
@@ -2015,11 +2019,16 @@ function solPos(lat,lon,t){ const r=Math.PI/180, d=(t-946728000000)/86400000;
 const solLugar={};
 function solRuta(name){ if(!(name in solLugar)){ let p=null; try{ const g=routeGeoFor(name); p=g&&g.pts&&g.pts[0]&&isFinite(g.pts[0].lat)?{lat:g.pts[0].lat,lon:g.pts[0].lon}:null; }catch(e){ console.warn(e); } solLugar[name]=p; }
   const p=solLugar[name]; return p?solPos(p.lat,p.lon,Date.now()):null; }
+const SUELO_KEY="bici_gl_suelo";   // v219: 🛰️ suelo con la foto satelital (prendido) o el de colores de antes
+function sueloOn(){ try{ return localStorage.getItem(SUELO_KEY)!=="0"; }catch(e){ return true; } }
+function geoFn(name){   // sin leer el GPX en cada cuadro: solo lo que ya está cargado
+  const g=name===fname&&points.length>1?{pts:points,dist}:name===sceneEditRoute&&sceneRouteGeo?sceneRouteGeo:name===repRouteName&&replayRoute?replayRoute:null;
+  if(!g||!g.pts||g.pts.length<2||!isFinite(g.pts[0].lat)) return null; return {total:g.dist[g.dist.length-1],pos:d=>posAtDistance(g,d)}; }
 function glRutaExtra(name,sc){ const rx=routeExtra(name), land=realLandOn(); let LD=null;
   const Wv=(wxActivo()&&name===fname&&state!=="idle")?WX:null; luzCuadro(0,400,Wv); const luz={az:LUZ.az,k:sc.decor==="stands"&&parseInt(sc.sky[0].slice(1,3),16)<60?LUZ.k*0.2:LUZ.k};
   if(glHoraReal()&&sc.decor!=="stands"){ const so=solRuta(name); if(so){ luz.az=so.az; luz.el=so.el; luz.k*=Math.max(0,Math.min(1,(so.el+.05)/.2)); } }   // v217: de noche sin sol (sin sombras)
   if(land){ const LB=landDeRuta(name,rx&&rx.land); if(LB) LD=Object.assign({},LB,{map:dd=>mirrorD(name,dd)}); }
-  return {estilo:casaEstilo(name), luz, wx:Wv?{W:Wv,t:performance.now()/1000}:null, land:LD, gs:land&&rx&&rx.ground?(dd=>groundSides(rx,Math.max(0,dd),sc)):null, hz:land&&rx&&rx.hz?rx.hz:null, infra:rx&&rx.infra&&rx.infra.length?(dd=>infraEn(name,Math.max(0,dd))):null, lin:rx&&rx.lin&&rx.lin.length?((a,b)=>linEn(name,a,b)):null, cost:land&&rx&&rx.cost?(dd=>costEn(name,Math.max(0,dd))):null, mar:land?marFn(name):null}; }   // v209: + mar lejano
+  return {estilo:casaEstilo(name), luz, wx:Wv?{W:Wv,t:performance.now()/1000}:null, land:LD, gs:land&&rx&&rx.ground?(dd=>groundSides(rx,Math.max(0,dd),sc)):null, hz:land&&rx&&rx.hz?rx.hz:null, infra:rx&&rx.infra&&rx.infra.length?(dd=>infraEn(name,Math.max(0,dd))):null, lin:rx&&rx.lin&&rx.lin.length?((a,b)=>linEn(name,a,b)):null, cost:land&&rx&&rx.cost?(dd=>costEn(name,Math.max(0,dd))):null, mar:land?marFn(name):null, geo:land&&sueloOn()?geoFn(name):null}; }   // v209: + mar lejano (v219: + geo, para el suelo con foto)
 function drawScenePreview(){
   const cv=$("scenePrev"); if(!cv||!sceneRouteGeo) return;
   const r=fit(cv); if(!r||r.w<10) return; const {ctx,w,h}=r;
@@ -2030,7 +2039,7 @@ function drawScenePreview(){
     let glOk=false;
     if(glRutaOn()){ const ex=glRutaExtra(sceneEditRoute,sc);
       glOk=GLR.draw(ctx,w,h,{key:sceneEditRoute+"|"+(sceneRouteGeo._glk||(sceneRouteGeo._glk=Math.random().toString(36).slice(2))),d,bFn:dd=>bearingRoute(sceneRouteGeo,dd),eFn:dd=>sceneEleAt(dd),sc:sceneSuave(sceneEditRoute,d,sc),scFn:dd=>sceneAt(sceneEditRoute,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:scenePrevCrank,
-        gs:ex.gs, hz:ex.hz, land:ex.land, infra:ex.infra, lin:ex.lin, cost:ex.cost, mar:ex.mar, luz:ex.luz, wx:ex.wx, v:6});
+        gs:ex.gs, hz:ex.hz, land:ex.land, infra:ex.infra, lin:ex.lin, cost:ex.cost, mar:ex.mar,geo:ex.geo, luz:ex.luz, wx:ex.wx, v:6});
       if($("sceneGlInfo")) $("sceneGlInfo").textContent=glOk?"":(GLR.ok()?"":"WebGL no disponible acá: se ve la vista de siempre. "+GLR.diag()); }
     if(!glOk){
       roadBands(ctx,w,h,d,dd=>bearingRoute(sceneRouteGeo,dd),dd=>sceneEleAt(dd),sceneEditRoute);
@@ -3810,7 +3819,7 @@ function drawRoad(){
       // v210: los de la sala en vivo
       const tN=performance.now(), dtS=SALA.tDraw?Math.min(.2,(tN-SALA.tDraw)/1000):0; SALA.tDraw=tN;
       const salaR=salaEnCarrera()?salaRiders(dNow,dtS).filter(r=>r.s>=-glCamAtrasM()):[], nG=riders.length; riders.push(...salaR);
-      if(GLR.draw(ctx,w,h,{key:"v|"+fname+"|"+total,d:dNow,total,w:curPower||0,ftp:ftpVal(),bFn:bearingAt,eFn:eleAt,sc:sceneSuave(fname,dNow,sc),scFn:dd=>sceneAt(fname,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:roadCrank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,luz:ex.luz,wx:ex.wx,v:v,riders})){
+      if(GLR.draw(ctx,w,h,{key:"v|"+fname+"|"+total,d:dNow,total,w:curPower||0,ftp:ftpVal(),bFn:bearingAt,eFn:eleAt,sc:sceneSuave(fname,dNow,sc),scFn:dd=>sceneAt(fname,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:roadCrank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,geo:ex.geo,luz:ex.luz,wx:ex.wx,v:v,riders})){
         if(ghost){ const gap=Math.round(dNow-gNow), ahead=gap>=0;
           if(nG){ const p=GLR.proj()[0]; if(p) glMarcas(ctx,[{x:p.x,y:p.y,color:"#9fb0c0",gap}]); }   // v206: solo el puntito (la distancia va arriba)
           const lbl=(ahead?"+":"−")+Math.abs(gap)+" m "+(ahead?"adelante":"atrás");
@@ -3925,7 +3934,92 @@ function init(){
 function init2(){ // tras perder el contexto: recrea programa y buffer sin tocar el canvas
   prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));
   ['aPos','aNor','aCol','aSw'].forEach((a,i)=>gl.bindAttribLocation(prog,i,a));gl.linkProgram(prog);
-  for(const n of ['uVP','uSun','uFog','uK','uL','uAl','uWind','uO','uCl','uTint'])U[n]=gl.getUniformLocation(prog,n);vbo=gl.createBuffer();CACHE.clear();}
+  for(const n of ['uVP','uSun','uFog','uK','uL','uAl','uWind','uO','uCl','uTint'])U[n]=gl.getUniformLocation(prog,n);vbo=gl.createBuffer();CACHE.clear();SU.p=null;}
+/* v219 (hecho en otra conversación como prueba v216, pasado a la vista actual): 🛰️ SUELO REAL. El terreno lleva la foto satelital apoyada (dos texturas de 8×8 teselas que se van corriendo con vos: z17 cerca y z14 lejos;
+   cada tesela va siempre al mismo casillero = resto de dividir por 8, así solo se suben las nuevas) y, cerca de la cámara, donde la foto se ve borrosa,
+   grano de pasto, tierra y asfalto (textura de ruido hecha acá, anclada al mundo) teñido con el color de la foto. Sin foto queda el color de antes, con grano.
+   El punto de la foto de cada vértice sale de la posición real (lat/lon) de la muestra del camino más cercana: el mundo 3D se integra con el rumbo y se corre un poco. */
+const SU_VS='attribute vec3 aPos;attribute vec3 aNor;attribute vec3 aCol;attribute vec2 aSw;attribute vec3 aGeo;uniform mat4 uVP;uniform vec3 uSun;uniform float uL;uniform vec3 uWind;uniform vec3 uO;uniform float uCl;uniform vec3 uTint;uniform vec3 uOn;'+
+ 'varying vec3 vC;varying float vD;varying vec3 vP;varying vec3 vG;varying vec3 vL;'+
+ 'float nube(vec2 a){return sin(a.x*0.0061+1.3)*sin(a.y*0.0053+0.4)+0.55*sin(a.x*0.0137-a.y*0.0119+2.1);}'+
+ 'void main(){vec3 P=aPos;if(aSw.x>0.0){float g=0.65+0.35*sin(uWind.z*1.9+aSw.y)+0.25*sin(uWind.z*0.7+aSw.y*1.7);P.xz+=uWind.xy*aSw.x*g;}vec4 p=uVP*vec4(P,1.0);gl_Position=p;vD=p.w;vC=aCol;vP=P+uOn;vG=aGeo;'+
+ 'if(aSw.x<0.0){vL=vec3(-1.0);return;}'+
+ 'vec3 n=normalize(aNor);float d=max(dot(n,uSun),0.0);float up=0.5+0.5*n.y;float lit=0.46+0.14*up+0.52*d;float l=min(1.0,mix(0.80+0.08*up,lit,uL));'+
+ 'if(uCl>0.0){vec2 a=P.xz+uO.xy-uO.z*vec2(2.2,1.3);l*=1.0-uCl*smoothstep(0.35,0.85,nube(a));}vL=vec3(l)*uTint;}';
+const SU_FS='#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n'+
+ 'varying vec3 vC;varying float vD;varying vec3 vP;varying vec3 vG;varying vec3 vL;uniform vec3 uFog;uniform float uK;uniform float uAl;uniform float uM;uniform vec4 uGc;uniform sampler2D uTn;uniform sampler2D uTf;uniform sampler2D uTr;'+
+ 'float vent(vec2 a){float m=max(abs(a.x),abs(a.y));return 1.0-smoothstep(2.6,3.4,m);}'+
+ 'void main(){vec3 c=vC;float cerca=1.0-smoothstep(14.0,75.0,vD);if(vL.x<0.0){float f0=1.0-exp(-vD*uK);gl_FragColor=vec4(mix(c,uFog,clamp(f0,0.0,0.96)),uAl);return;}'+
+ 'if(uM>0.5&&uM<2.5){vec4 r1=texture2D(uTr,vP.xz*0.5),r2=texture2D(uTr,vP.zx*0.125),r3=texture2D(uTr,vP.xz*0.015625);'+
+  'if(uM<1.5){'+                                                                                            // terreno
+   'vec2 g=vG.xy,gf=g*0.125;vec4 n=texture2D(uTn,gf),f=texture2D(uTf,gf*0.125),b=texture2D(uTn,gf,3.0);'+
+   'float an=n.a*vent(g-uGc.xy),af=f.a*vent(gf-uGc.zw);vec3 cn=n.rgb/max(n.a,0.01),cf=f.rgb/max(f.a,0.01),cb=b.rgb/max(b.a,0.01);'+
+   'vec3 foto=mix(cn,mix(cn,cb,0.75),cerca);foto=mix(cf,foto,an);float a=max(an,af)*vG.z;foto=min(foto*1.16+0.015,1.0);'+
+   'c=mix(c*(0.9+0.2*r3.g),foto,a);'+
+   'float ver=clamp((c.g-max(c.r,c.b)*0.97)*9.0+0.25,0.0,1.0);'+
+   'float gr=mix(0.60+0.52*r1.r+0.28*r2.g,0.38+0.95*r1.b+0.46*r2.g,ver);c*=mix(1.0,gr,0.25+0.75*cerca);c=mix(c,c*vec3(1.10,1.04,0.80),(r2.r-0.35)*0.5*cerca*ver);'+
+  '}else{float gris=1.0-clamp((max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)))*7.0,0.0,1.0);float osc=1.0-smoothstep(0.45,0.7,c.g);'+   // calzada, banquina, vereda
+   'float fino=0.80+0.40*r1.r,man=0.90+0.20*r2.g,gri=1.0-0.30*r2.a*osc*gris;c*=mix(1.0,fino,0.35+0.65*cerca)*man*mix(1.0,gri,cerca);c*=0.95+0.10*r3.g;}'+
+ '}else if(uM<0.5){float ver=clamp((c.g-max(c.r,c.b))*12.0,0.0,1.0);vec4 r=texture2D(uTr,vec2(vP.x+vP.y*0.7,vP.z-vP.y*0.9)*0.25);c*=mix(0.95+0.10*r.r,0.52+0.60*r.b+0.36*r.g,ver);}'+   // plantas y casas
+ 'c*=vL;float f=1.0-exp(-vD*uK);gl_FragColor=vec4(mix(c,uFog,clamp(f,0.0,0.96)),uAl);}';
+const SU={p:null,U:{},g:null,Z:17,N:8,capas:null,cola:[],pend:0,ok:0,fallas:0,ruido:null,ext:null,lento:0,tF:0,nF:0};
+const SU_VACIA=new Uint8Array(256*256*4);
+function suRuido(){ // 256×256 que se repite sin costura. r: grano fino · g: manchas · b: hebras de pasto · a: grietas
+  const n=256, o=new Uint8Array(n*n*4), H=(x,y,k)=>hash(x*1.31+y*57.7+k*113.3), sm=t=>t*t*(3-2*t);
+  const val=(x,y,c,k)=>{ const fx=x/n*c, fy=y/n*c, ix=Math.floor(fx), iy=Math.floor(fy), u=sm(fx-ix), v=sm(fy-iy), q=(a,b)=>H(((a%c)+c)%c,((b%c)+c)%c,k);
+    return (q(ix,iy)*(1-u)+q(ix+1,iy)*u)*(1-v)+(q(ix,iy+1)*(1-u)+q(ix+1,iy+1)*u)*v; };
+  const heb=new Float32Array(n*n); let sem=1; const az=()=>hash(sem++*3.77+.3);
+  for(let i=0;i<2600;i++){ let x=az()*n, y=az()*n; const a=(az()-.5)*1.5, l=9+az()*17, br=.35+.65*az(); for(let j=0;j<l;j++){ const q=((Math.floor(y)%n+n)%n)*n+((Math.floor(x)%n+n)%n); heb[q]=Math.max(heb[q],br*(.4+.6*j/l)); x+=Math.sin(a); y+=Math.cos(a); } }
+  const gri=new Float32Array(n*n); for(let i=0;i<9;i++){ let x=az()*n, y=az()*n, a=az()*6.28; for(let j=0;j<90;j++){ const q=((Math.floor(y)%n+n)%n)*n+((Math.floor(x)%n+n)%n); gri[q]=1; a+=(az()-.5)*.9; x+=Math.cos(a); y+=Math.sin(a); } }
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){ const q=y*n+x, k=q*4; const g=val(x,y,5,1)*.45+val(x,y,13,2)*.3+val(x,y,37,3)*.25;
+    o[k]=255*Math.min(1,.55*H(x,y,4)+.45*val(x,y,80,5)); o[k+1]=255*Math.max(0,Math.min(1,(g-.5)*1.7+.5)); o[k+2]=255*Math.min(1,.18+.2*H(x,y,6)+heb[q]*.75); o[k+3]=255*gri[q]; }
+  return o; }
+function suTex(n,d,mip){ const t=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,n,n,0,gl.RGBA,gl.UNSIGNED_BYTE,d);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  if(SU.ext) gl.texParameterf(gl.TEXTURE_2D,SU.ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(SU.ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)||1)); gl.generateMipmap(gl.TEXTURE_2D); return t; }
+function suInit(){
+  const pr=gl.createProgram(); gl.attachShader(pr,sh(gl.VERTEX_SHADER,SU_VS)); gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,SU_FS));
+  ['aPos','aNor','aCol','aSw','aGeo'].forEach((a,i)=>gl.bindAttribLocation(pr,i,a)); gl.linkProgram(pr);
+  if(!gl.getProgramParameter(pr,gl.LINK_STATUS)) throw new Error('link suelo: '+gl.getProgramInfoLog(pr));
+  for(const n of ['uVP','uSun','uFog','uK','uL','uAl','uM','uO','uGc','uTn','uTf','uTr','uWind','uCl','uTint','uOn']) SU.U[n]=gl.getUniformLocation(pr,n);
+  SU.ext=gl.getExtension('EXT_texture_filter_anisotropic'); SU.ruido=suTex(256,suRuido()); SU.g=gl.createBuffer();
+  SU.capas=[SU.Z,SU.Z-3].map(z=>({z,t:suTex(256*SU.N,null),en:new Array(SU.N*SU.N).fill(''),sucia:false,tM:0}));
+  SU.cola=[]; SU.p=pr; }
+function suBajar(z,x,y){ return new Promise((res,no)=>{ const im=new Image();
+  const red=()=>{ if(!navigator.onLine) return no(new Error('sin conexión')); im.crossOrigin='anonymous'; im.onload=()=>res(im); im.onerror=()=>no(new Error('sin foto')); im.src=SAT.url(z,x,y); };
+  satRumboDB().then(db=>{ if(!db) return red(); const q=db.transaction('tiles','readonly').objectStore('tiles').get('sat/'+z+'/'+x+'/'+y);
+    q.onsuccess=()=>{ const b=q.result; if(!b) return red(); const u=URL.createObjectURL(b); im.onload=()=>{URL.revokeObjectURL(u);res(im);}; im.onerror=()=>{URL.revokeObjectURL(u);red();}; im.src=u; }; q.onerror=()=>red(); }).catch(red); }); }
+let suCv=null;
+function suVacia(im){ // Esri contesta una imagen gris con un cartel donde no tiene foto de tanto detalle: no sirve
+  if(!suCv){ suCv=document.createElement('canvas'); suCv.width=suCv.height=16; } const g=suCv.getContext('2d',{willReadFrequently:true}); g.drawImage(im,0,0,16,16); const d=g.getImageData(0,0,16,16).data; let gris=0;
+  for(let i=0;i<d.length;i+=4) if(d[i]>185&&Math.abs(d[i]-d[i+1])<5&&Math.abs(d[i]-d[i+2])<5) gris++; return gris>235; }
+const SU_MAL=new Map();   // teselas que no llegaron: se vuelven a pedir recién al minuto
+function suTeselas(cx,cy){ // cx,cy: tu posición en teselas z17
+  const n=SU.N, t=performance.now();
+  SU.capas.forEach((C,ci)=>{ const e=Math.pow(2,SU.Z-C.z), x0=Math.round(cx/e)-n/2, y0=Math.round(cy/e)-n/2, NT=Math.pow(2,C.z), falta=[];
+    for(let y=y0;y<y0+n;y++)for(let x=x0;x<x0+n;x++){ const q=((y%n)+n)%n*n+((x%n)+n)%n, k=x+'/'+y; if(C.en[q]===k) continue; const m=SU_MAL.get(C.z+'/'+k); if(m&&t-m<60000&&C.en[q]==='') continue;
+      falta.push([Math.hypot(x+.5-cx/e,y+.5-cy/e),x,y,q,k]); }
+    falta.sort((a,b)=>a[0]-b[0]);
+    for(const [,x,y,q,k] of falta){ if(SU.pend>=8) break; const m=SU_MAL.get(C.z+'/'+k);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,C.t); if(C.en[q]!==''||!C.lim){ gl.texSubImage2D(gl.TEXTURE_2D,0,(q%n)*256,Math.floor(q/n)*256,256,256,gl.RGBA,gl.UNSIGNED_BYTE,SU_VACIA); C.sucia=true; }
+      if(m&&t-m<60000){ C.en[q]=''; continue; }
+      if(y<0||y>=NT){ C.en[q]=k; continue; }
+      C.en[q]=k; SU.pend++;
+      suBajar(C.z,((x%NT)+NT)%NT,y).finally(()=>{ SU.pend--; }).then(im=>{ if(suVacia(im)) throw new Error('sin detalle'); SU.cola.push({C,q,k,im}); })
+        .catch(()=>{ SU.fallas++; if(SU_MAL.size>800) SU_MAL.clear(); SU_MAL.set(C.z+'/'+k,performance.now()); if(C.en[q]===k) C.en[q]=''; }); }
+    C.lim=true; });
+  for(let i=0;i<2&&SU.cola.length;i++){ const {C,q,k,im}=SU.cola.shift(); if(C.en[q]!==k||!SU.capas.includes(C)) continue; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,C.t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,(q%n)*256,Math.floor(q/n)*256,gl.RGBA,gl.UNSIGNED_BYTE,im); C.sucia=true; SU.ok++; }
+  for(const C of SU.capas) if(C.sucia&&t-C.tM>400){ gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,C.t); gl.generateMipmap(gl.TEXTURE_2D); C.sucia=false; C.tM=t; } }
+// v219: dibuja con el material M (0 plantas y casas, 1 terreno, 2 calzada, 3 liso). g: lo de la placa de video {b,n}; ge: sus posiciones en la foto
+function suG(g,ge,VP,fog,K,M){ if(!g||!g.n) return;
+  gl.bindBuffer(gl.ARRAY_BUFFER,g.b); attrs();
+  if(ge&&ge.n){ gl.bindBuffer(gl.ARRAY_BUFFER,ge.b); gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4,3,gl.FLOAT,false,0,0); } else { gl.disableVertexAttribArray(4); gl.vertexAttrib3f(4,0,0,0); }
+  gl.uniformMatrix4fv(SU.U.uVP,false,VP); gl.uniform3fv(SU.U.uFog,fog); gl.uniform1f(SU.U.uK,K); gl.uniform1f(SU.U.uM,M); gl.drawArrays(gl.TRIANGLES,0,g.n); }
+function suD(B,VP,fog,K,M){ if(!B.length) return; gl.bindBuffer(gl.ARRAY_BUFFER,vbo); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(B),gl.DYNAMIC_DRAW); attrs(); gl.disableVertexAttribArray(4); gl.vertexAttrib3f(4,0,0,0);
+  gl.uniformMatrix4fv(SU.U.uVP,false,VP); gl.uniform3fv(SU.U.uFog,fog); gl.uniform1f(SU.U.uK,K); gl.uniform1f(SU.U.uM,M); gl.drawArrays(gl.TRIANGLES,0,B.length/NV); }
+// si la imagen se traba (más de 55 ms por cuadro sostenido), baja la resolución del 3D en dos pasos
+function suRitmo(){ const t=performance.now(), dt=t-SU.tF; SU.tF=t; if(dt>250||dt<=0){ SU.nF=0; return; } SU.lento=SU.lento*.96+dt*.04; if(++SU.nF>120&&SU.lento>55&&q>.6){ q=q>.8?.78:.6; SU.nF=0; note('imagen lenta ('+SU.lento.toFixed(0)+' ms): resolución '+Math.round(q*100)+' %'); } }
 const NV=11;   // v216: números por vértice (posición, normal, color, viento)
 function attrs(){ for(let i=0;i<3;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,NV*4,i*12);} gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,2,gl.FLOAT,false,NV*4,36); }
 function flush(B,VP,fog,K){   // lo que cambia en cada cuadro (los ciclistas y sus sombras)
@@ -3998,7 +4092,7 @@ function dronAlto(eye,tgt,gH,yMe){
    el sombreador (aSw, uWind). Se rearma al pasar al tramo siguiente, si cambia algo del escenario (`firma`) o si se pide (`GLR.invalidar`). */
 const REB=60, CACHE=new Map(); let VER=0;
 function firma(S,ATR){ const sc=S.sc||{}, W=S.wx&&S.wx.W, L=S.luz;
-  return [S.key,ATR,VER,sc.label||'',sc.decor||'',sc.wallSide||'',sc.waterSide||'',sc.waterKind||'',sc.casas||'',!!S.scFn,!!S.land,!!S.cost,!!S.infra,!!S.lin,!!S.mar,!!S.hz,!!S.gs,S.estilo||'',
+  return [S.key,ATR,VER,sc.label||'',sc.decor||'',sc.wallSide||'',sc.waterSide||'',sc.waterKind||'',sc.casas||'',!!S.scFn,!!S.land,!!S.cost,!!S.infra,!!S.lin,!!S.mar,!!S.hz,!!S.gs,!!S.geo,S.estilo||'',
     W?[Math.round(W.v||0),Math.round((W.dir||0)/15),W.lluvia>0?1:0,Math.round((W.nubes||0)/25)].join(','):'', L?Math.round((L.az||0)*20)+','+(L.k>.1?1:0)+','+(L.el!=null?Math.round(L.el*10):'')+','+(L.el!=null&&L.el<-.05?'noche':''):''].join('|'); }
 function liberar(c){ if(c&&c.st&&c.st.gpu&&gl){ for(const k in c.st.gpu){ const g=c.st.gpu[k]; if(g&&g.b) gl.deleteBuffer(g.b); } } }
 function mundo(S){
@@ -4047,6 +4141,15 @@ function construir(S,DAn,REB){
   const lT=hayCO?'normal':sc.wallSide==='left'?'wall':(sc.waterSide==='left'?'water':(sc.wallSide==='right'?'valley':'normal'));
   const rT=hayCO?'normal':sc.wallSide==='right'?'wall':(sc.waterSide==='right'?'water':(sc.wallSide==='left'?'valley':'normal'));
   const WL=(typeof WATER_LOOK!=='undefined'&&WATER_LOOK[sc.waterKind||'mar'])||{mid:'#2d7ea8',top:'#7fc4e0'}, wcol=col(WL.mid), wnear=col(WL.top||WL.mid);
+  let enG=null;
+  // v219 (de la prueba v216): posición real de cada muestra del camino en teselas z17 respecto de una base múltiplo de 64 (así las dos texturas quedan alineadas)
+  const TE=S.geo?[]:null, TG=[], GX=[]; let gbx=0, gby=0, gce=null, gW=1;
+  if(TE){ const n17=Math.pow(2,SU.Z), rd=Math.PI/180, tm=T.geo||(T.geo=[]), aTes=p=>{ const s_=Math.sin(p.lat*rd); return [(p.lon+180)/360*n17,(0.5-Math.log((1+s_)/(1-s_))/(4*Math.PI))*n17,n17/(40075016.7*Math.cos(p.lat*rd))]; };
+    const en=i=>{ if(tm[i]===undefined){ const D=i*G; if(D<=S.geo.total) tm[i]=aTes(S.geo.pos(D)); else { const u=Math.floor(S.geo.total/G), b=tm[u]||(tm[u]=aTes(S.geo.pos(u*G))); tm[i]=[b[0]+(T.px[i]-T.px[u])*b[2],b[1]-(T.pz[i]-T.pz[u])*b[2],b[2]]; } } return tm[i]; };
+    enG=en; const c_=en(Math.round((d+REB/2)/G)); gbx=Math.floor(c_[0]/64)*64; gby=Math.floor(c_[1]/64)*64; gce=[c_[0],c_[1]];
+    for(let i=0;i<N;i++){ const e=en(i0+i); GX.push(e); }
+    const sk=col((sc.sky||['#88aacc'])[0]); if(sc.decor==='nieve'||sk[0]+sk[1]<.35) gW=0; }   // de noche o con el escenario nevado, la foto (de día y sin nieve) no va
+  const geoV=v=>{ const e=GX[v.k]; TG.push(e[0]-gbx+(v.p[0]-px[v.k])*e[2],e[1]-gby-(v.p[2]-pz[v.k])*e[2],(v.s<0?lT:rT)==='normal'?gW:0); };
   let A=[]; const M=[], AW=[];                  // A: el mundo; M: cerros lejanos; AW (v209): el mar lejano, con menos bruma. v216: A pasa a ser la de los ciclistas en cada cuadro
   /* calzada, banquinas, costados */
   const OFS=[HW+SH,HW+SH+2.5,HW+SH+10,40,130,400,1500];
@@ -4150,7 +4253,7 @@ function construir(S,DAn,REB){
   const gk=i=>{ const dd=Ds+i*G, g=gs?gs(dd):null;
     if(LDm&&typeof landColSuelo==='function'){ const lm=landEn(LDm,dd,false); return [0,1].map(s=>col(landColSuelo(lm.c[s],g?(s?g.R:g.L):null,sc))); }
     return g?[col(g.L),col(g.R)]:[gcol,gcol]; };
-  const GC=[], R=[], LM=[], VL=[], HWi=[];
+  const RB=[], RG=[], GC=[], R=[], LM=[], VL=[], HWi=[];
   const qR=(a,b,c,d,k)=>quad(R,a,b,c,d,k,1);          // v187: calzada con la normal siempre hacia arriba (si no, cada tramo de 4 m cambia de tono con la pendiente y parece un escalón)
   for(let i=0;i<N;i++){ const dd=Ds+i*G; let h=HW, lm=null, vl=null;
     if(LDm){ lm=landEn(LDm,dd,false); vl=landVia(lm.v,sc.asphalt); h=Math.max(1.4,Math.min(5.5,landAncho(LDm,dd,HW))); }
@@ -4161,7 +4264,9 @@ function construir(S,DAn,REB){
     qR(P(i,-h0),P(i,h0),P(i+1,h1),P(i+1,-h1),tone(acol,band));
     for(const sg of [-1,1]){
       const cq=hayCO?CO[i]:null, gc=cq&&cq.c?mix(cq.c[sg<0?0:1][0],[.46,.44,.4],.45):GCi[sg<0?0:1], ver=LDm&&landHayVereda(vl,LM[i],sg<0?0:1);   // v193: banquina con el color del costado real
-      qR(P(i,sg*h0),P(i,sg*(HW+SH)),P(i+1,sg*(HW+SH)),P(i+1,sg*h1),tone(gc,.8)); // banquina
+      if(TE){ const q_=[P(i,sg*h0),P(i,sg*(HW+SH)),P(i+1,sg*(HW+SH)),P(i+1,sg*h1)], kk=[i,i,i+1,i+1]; quad(RB,...q_,mix(gc,[.47,.44,.38],.65),1);   // v219: banquina de ripio teñida con la foto
+        for(const j of [0,1,2,0,2,3]){ const e=GX[kk[j]], v=q_[j]; RG.push(e[0]-gbx+(v[0]-px[kk[j]])*e[2],e[1]-gby-(v[2]-pz[kk[j]])*e[2],gW*.55); } }
+      else qR(P(i,sg*h0),P(i,sg*(HW+SH)),P(i+1,sg*(HW+SH)),P(i+1,sg*h1),tone(gc,.8)); // banquina
       if(ver){ qR(P(i,sg*(h0+.25),.1),P(i,sg*(h0+2.2),.1),P(i+1,sg*(h1+2.2),.1),P(i+1,sg*(h1+.25),.1),[.74,.73,.7]);       // vereda
         qR(P(i,sg*h0,.0),P(i,sg*(h0+.25),.0),P(i+1,sg*(h1+.25),.0),P(i+1,sg*h1,.0),[.62,.61,.58]); }                        // cordón
     }
@@ -4189,7 +4294,8 @@ function construir(S,DAn,REB){
       const x0=ox+ix*cs-Cx, z0=oz+iz*cs-Cz;
       if(prev&&x0>=prev.x0&&x0+cs<=prev.x1&&z0>=prev.z0&&z0+cs<=prev.z1)continue;     // ya lo cubre el nivel de adentro
       const v00=V[iz*(n+1)+ix],v10=V[iz*(n+1)+ix+1],v11=V[(iz+1)*(n+1)+ix+1],v01=V[(iz+1)*(n+1)+ix];
-      const c=colTerreno(v00,v11); quad(hayMR&&v00.agua&&v11.agua?AW:A,v00.p,v01.p,v11.p,v10.p,c,.8);
+      const c=colTerreno(v00,v11); if(TE&&!(v00.agua&&v11.agua)){ quad(TE,v00.p,v01.p,v11.p,v10.p,c,.8); for(const v of [v00,v01,v11,v00,v11,v10]) geoV(v); continue; }   // v219: con la foto
+      quad(hayMR&&v00.agua&&v11.agua?AW:A,v00.p,v01.p,v11.p,v10.p,c,.8);
     }
     prev={x0:ox-Cx,x1:ox+n*cs-Cx,z0:oz-Cz,z1:oz+n*cs-Cz};
   }
@@ -4500,7 +4606,7 @@ function construir(S,DAn,REB){
   }
   return P3; };
   SWc=null;
-  const st_={A,AW,M,R,Sh};   // v216: lo que no cambia en el tramo (va a la placa de video una sola vez)
+  const st_={A,AW,M,R,Sh,TE:TE||[],TG,RB,RG};   // v216: lo que no cambia en el tramo (va a la placa de video una sola vez)
   const frame=(S1)=>{ S=S1; d=S1.d; crank=S1.crank; SWc=null; A=[]; Sh=[];
   // los demás (fantasma, corredores de la Carrera Virtual y de la sala): dentro de lo que cubre la grilla, de lejos a cerca
   (S.riders||[]).filter(q=>q.s>-(ATR-2)&&q.s<680).sort((a_,b_)=>b_.s-a_.s).forEach((q,i)=>ciclista({s:q.s,lat:q.lat||0,jer:col(q.color||'#9fb0c0'),crank:q.crank||0,v:q.v!=null?q.v:S.v,wd:(S.d||0)+q.s,w:q.w,ftp:S.ftp,key:'r'+(q.id||q.color||i)}));
@@ -4525,7 +4631,8 @@ function construir(S,DAn,REB){
         const fw=[-Math.sin(an),0,Math.cos(an)], ax=[Math.cos(an),0,Math.sin(an)], fl=Math.sin(tNow*9+j*1.7+k)*.3, sp=.62;
         const tipL=[p[0]+ax[0]*sp,p[1]+fl,p[2]+ax[2]*sp], tipR=[p[0]-ax[0]*sp,p[1]+fl,p[2]-ax[2]*sp], nose=[p[0]+fw[0]*.22,p[1],p[2]+fw[2]*.22], cola=[p[0]-fw[0]*.18,p[1]+.03,p[2]-fw[2]*.18];
         tri(A,nose,cola,tipL,[.13,.13,.15],1); tri(A,nose,cola,tipR,[.13,.13,.15],1); } } }
-  return {at,A,Sh,st:st_,org:[Cx,Cz],uCl,tint,skyT,skyH,dia:DIA,wind:[Math.sin(wD1),Math.cos(wD1),W1?TW1:tNow],sun:sunV,luzK:(S.luz?S.luz.k:1)*(hayInf?(1-.65*IT[iC]):1),camB:atD(d).b,cam:(()=>{
+  const gce=enG?(()=>{ const c_=enG(Math.round(d/G)); return [c_[0],c_[1]]; })():null, md=v=>((v%64)+64)%64;   // v219: dónde estás en la foto (para las teselas y la ventana)
+  return {at,A,Sh,st:st_,org:[Cx,Cz],gce,gbx,gby,on:[md(Cx),0,md(Cz)],uCl,tint,skyT,skyH,dia:DIA,wind:[Math.sin(wD1),Math.cos(wD1),W1?TW1:tNow],sun:sunV,luzK:(S.luz?S.luz.k:1)*(hayInf?(1-.65*IT[iC]):1),camB:atD(d).b,cam:(()=>{
     // v217: 🎥 sensación de velocidad: la imagen se abre un poco cuanto más rápido vas, vibra en tierra o empedrado, la cámara de atrás te sigue con un
     // resorte (en las curvas se abre) y en el sprint final (últimos 400 m, apretando) se acerca
     const now=performance.now(); let cs=CAMSM; if(!cs||cs.k!==S.key||cs.m!==S.camMode||now<cs.t||now-cs.t>500){ cs=CAMSM={k:S.key,m:S.camMode,t:now,e:null,fv:0,cl:0}; }
@@ -4569,8 +4676,8 @@ function draw(ctx,w,h,S){
     if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
     const tb0=performance.now(), m=mundo(S), e=m.cam.eye, g=m.cam.tgt; msB=msB*.9+(performance.now()-tb0)*.1;
     const st=m.st;
-    if(!st.gpu){ st.gpu={}; for(const k of ['M','A','AW','R','Sh']){ const B=st[k]; if(!B||!B.length){ st.gpu[k]=null; continue; }   // v216: una sola vez por tramo
-        const b=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(B),gl.STATIC_DRAW); st.gpu[k]={b,n:B.length/NV}; st[k]=null; } }   // el mundo está en (este, arriba, norte): se espeja x para que la derecha quede a la derecha
+    if(!st.gpu){ st.gpu={}; for(const k of ['M','A','AW','R','Sh','TE','RB','TG','RG']){ const B=st[k]; if(!B||!B.length){ st.gpu[k]=null; continue; }   // v216: una sola vez por tramo (v219: + suelo con foto)
+        const b=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(B),gl.STATIC_DRAW); st.gpu[k]={b,n:B.length/(k==='TG'||k==='RG'?3:NV)}; st[k]=null; } }   // el mundo está en (este, arriba, norte): se espeja x para que la derecha quede a la derecha
     const VP=mul(mul(persp((m.cam.fov||52)*Math.PI/180,W/H,.3,9000),look([-e[0],e[1],e[2]],[-g[0],g[1],g[2]],[0,1,0])),new Float32Array([-1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
     gl.viewport(0,0,W,H);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.useProgram(prog);
@@ -4584,9 +4691,20 @@ function draw(ctx,w,h,S){
     if(typeof luzSol==='function'&&S.luz&&S.luz.k>.3&&(S.luz.el==null||S.luz.el>-.02)){ const sv=LUZ.k, sa=LUZ.az; LUZ.k=S.luz.k; LUZ.az=S.luz.az; try{luzSol(ctx,w,h*.46,m.camB,h*1.03);}catch(_){} LUZ.k=sv; LUZ.az=sa; }
     if(m.W&&typeof wxCielo==='function'){ try{ wxCielo(ctx,w,h*.6,m.W,m.camB,m.TW,h*1.03); }catch(_){} }
     const G_=st.gpu, me=m.at(0), VPM=mul(VP,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,me.x,me.y,me.z,1]));   // v216: los cerros van con vos (están armados alrededor del comienzo del tramo)
-    gl.uniform1f(U.uCl,0);flushG(G_.M,VPM,m.fog,.00012*m.fogK);gl.uniform1f(U.uCl,m.uCl);   /* v217: los cerros lejanos sin sombras de nubes (están armados alrededor tuyo) */flushG(G_.A,VP,m.fog,.00085*m.fogK);flush(m.A,VP,m.fog,.00085*m.fogK);flushG(G_.AW,VP,m.fog,.00028*m.fogK);
-    gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-2,-60);flushG(G_.R,VP,m.fog,.00085*m.fogK);
-    if((G_.Sh||m.Sh.length)&&m.luzK>.1){gl.polygonOffset(-5,-150);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.depthMask(false);gl.uniform1f(U.uAl,.34*m.luzK);flushG(G_.Sh,VP,m.fog,.00085*m.fogK);flush(m.Sh,VP,m.fog,.00085*m.fogK);gl.depthMask(true);gl.disable(gl.BLEND);gl.uniform1f(U.uAl,1);}
+    let KF=.00085*m.fogK, su=!!(G_.TE&&m.gce); if(su&&!SU.p&&!SU.mal){ try{ suInit(); }catch(e){ SU.mal=e.message; note('suelo real: '+e.message); } } if(SU.mal) su=false;
+    if(su){ suTeselas(m.gce[0],m.gce[1]); suRitmo(); KF*=.72; }
+    gl.uniform1f(U.uCl,0);flushG(G_.M,VPM,m.fog,.00012*m.fogK);gl.uniform1f(U.uCl,m.uCl);   /* v217: los cerros lejanos sin sombras de nubes (están armados alrededor tuyo) */
+    if(su){ const u=SU.U; gl.useProgram(SU.p);   // v219: 🛰️ suelo real: terreno y banquina con la foto, calzada con grano, plantas y casas con textura
+      gl.uniform3fv(u.uSun,m.sun); gl.uniform1f(u.uL,m.luzK); gl.uniform1f(u.uAl,1); gl.uniform3fv(u.uWind,m.wind); gl.uniform3fv(u.uO,[m.org[0],m.org[1],performance.now()/1000%100000]); gl.uniform1f(u.uCl,m.uCl); gl.uniform3fv(u.uTint,m.tint); gl.uniform3fv(u.uOn,m.on);
+      gl.uniform4f(u.uGc,m.gce[0]-m.gbx,m.gce[1]-m.gby,(m.gce[0]-m.gbx)/8,(m.gce[1]-m.gby)/8);
+      [[SU.capas[0].t,u.uTn],[SU.capas[1].t,u.uTf],[SU.ruido,u.uTr]].forEach(([t,l],i)=>{ gl.activeTexture(gl.TEXTURE0+i); gl.bindTexture(gl.TEXTURE_2D,t); gl.uniform1i(l,i); });
+      suG(G_.TE,G_.TG,VP,m.fog,KF,1); suG(G_.A,null,VP,m.fog,KF,0); suD(m.A,VP,m.fog,KF,3);
+      gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2,-60); suG(G_.RB,G_.RG,VP,m.fog,KF,1); suG(G_.R,null,VP,m.fog,KF,2); gl.disable(gl.POLYGON_OFFSET_FILL);
+      gl.disableVertexAttribArray(4); gl.activeTexture(gl.TEXTURE0); gl.useProgram(prog); }
+    else { flushG(G_.TE,VP,m.fog,KF); flushG(G_.A,VP,m.fog,KF); flush(m.A,VP,m.fog,KF); }
+    flushG(G_.AW,VP,m.fog,.00028*m.fogK);
+    gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-2,-60); if(!su){ flushG(G_.RB,VP,m.fog,KF); flushG(G_.R,VP,m.fog,KF); }
+    if((G_.Sh||m.Sh.length)&&m.luzK>.1){gl.polygonOffset(-5,-150);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.depthMask(false);gl.uniform1f(U.uAl,.34*m.luzK);flushG(G_.Sh,VP,m.fog,KF);flush(m.Sh,VP,m.fog,KF);gl.depthMask(true);gl.disable(gl.BLEND);gl.uniform1f(U.uAl,1);}
     gl.disable(gl.POLYGON_OFFSET_FILL);
     ctx.drawImage(cv,0,0,w,h);
     // v204: dónde quedó cada corredor en la pantalla (para que la app dibuje su rótulo encima); null si quedó detrás de la cámara o fuera
@@ -6497,7 +6615,7 @@ function drawRepRoad(st){
     const sc=sceneAt(repRouteName,camD), ex=glRutaExtra(repRouteName,sc), tot=replayRoute.dist[replayRoute.dist.length-1];
     const others=st.filter(x=>x.r!==camRacer&&x.d-camD>=-glCamAtrasM());
     const riders=others.map(x=>({s:x.d-camD,lat:1.1*laneSignFor(x.r),color:x.r.color,crank:x.r.crank,w:x.p}));
-    if(GLR.draw(ctx,w,h,{key:"r|"+repRouteName+"|"+tot,d:camD,total:tot,w:cam.p,ftp:ftpVal(),bFn:d=>bearingRoute(replayRoute,d),eFn:d=>eleRoute(replayRoute,d),sc:sceneSuave(repRouteName,camD,sc),scFn:dd=>sceneAt(repRouteName,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:camRacer.crank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,luz:ex.luz,riders,jersey:camRacer.color})){
+    if(GLR.draw(ctx,w,h,{key:"r|"+repRouteName+"|"+tot,d:camD,total:tot,w:cam.p,ftp:ftpVal(),bFn:d=>bearingRoute(replayRoute,d),eFn:d=>eleRoute(replayRoute,d),sc:sceneSuave(repRouteName,camD,sc),scFn:dd=>sceneAt(repRouteName,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:camRacer.crank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,geo:ex.geo,luz:ex.luz,riders,jersey:camRacer.color})){
       const pr=GLR.proj(); glMarcas(ctx,others.map((x,i)=>{ const p=pr[i]; if(!p) return null; const g=Math.round(x.d-camD); return {x:p.x,y:p.y,color:x.r.color,txt:(g>=0?"+":"")+g+" m",gap:g}; }));   // v206
       return; }
     if(!GLR.ok()) glRepFalla=true;
