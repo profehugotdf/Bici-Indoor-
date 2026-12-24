@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bici Indoor · v221</title>
+<title>Bici Indoor · v222</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#273040;
@@ -121,7 +121,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Bici Indoor · v221</h1>
+  <h1>Bici Indoor · v222</h1>
   <p class="sub">Rodillo FE-C + recorrido o modo libre. Corré contra tu fantasma.</p>
   <!-- v213: aviso cuando la app se abrió adentro de WhatsApp (u otra app): ahí no hay Bluetooth ni USB -->
   <div id="appAjena" class="card hidden" style="border-color:#f0883e">
@@ -857,6 +857,10 @@ function bigPersist(k,v){
     tx.onerror=tx.onabort=()=>{ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+((tx.error&&tx.error.message)||"error"),"#f85149"); } };
   }catch(e){ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+e.message,"#f85149"); } }
 }
+// v222: ⛰️ "El Culiacán no tiene paredes" (Hugo, 24-dic, captura de la vista Alta en un sendero en zigzag de 2,5 km al cerro Culiacán y la vista 3D de Rumbo
+//   con el cerro cónico): (1) la exageración del desnivel es de cada ruta (`exagRuta` en `traza`, `T.ex`): ×2,6 hasta ~10 % y baja hasta ×1 en las muy empinadas;
+//   la ladera real va con la misma (`CSX`=min(1,3; ex)); (2) con `cost` el suelo sale de una nube de puntos (`nube`: 8 más cercanos, 1/d²; lejos, celdas de 160 m)
+//   y en las curvas cerradas solo cuentan los puntos cercanos; (3) sin `cost`, en un zigzag el suelo mezcla lo que dicen los dos tramos más cercanos (`near2`).
 // v221: 🌵 escenario nuevo "Bajío (mezquite y encinar)" (Hugo, 24-dic, con la lista de escenarios: "Qué tipo sería el cerro Culiacán cerca de Celaya?" → "Dale"):
 //   ninguno de los que había servía (no es nevado, ni pinar alpino, ni estepa patagónica). WebGL: rama `dk==='bajio'` del decor; según la altura REAL del lugar (`eFn`):
 //   abajo de 2050 m mezquite (copa ancha y chata, tronco torcido con ramas), huizache, nopal y zacate; arriba de 2300 m encinar de copa redonda; en el medio, mezcla.
@@ -4059,16 +4063,25 @@ function flushG(g,VP,fog,K){   // v216: lo que ya está en la placa de video (el
   gl.drawArrays(gl.TRIANGLES,0,g.n);
 }
 /* ---- el mundo ---- */
-const G=4, HW=2.6, SH=1.6, EXAG=2.6;                // EXAG: el desnivel se dibuja ×2,6 (Hugo: se sentía muy leve en subidas y bajadas)                       // semiancho de la calzada y de la banquina (m)
+const G=4, HW=2.6, SH=1.6; let EXAG=2.6;   /* v222: EXAG ahora es de cada ruta (`exagRuta`): 2,6 en las normales, menos en las muy empinadas */                // EXAG: el desnivel se dibuja ×2,6 (Hugo: se sentía muy leve en subidas y bajadas)                       // semiancho de la calzada y de la banquina (m)
 const hzAngF=a=>a<=0?a*HZ_EX:HZ_MAX*Math.tanh(a*HZ_EX/HZ_MAX);
 const TRZ={};   // integración del recorrido desde el km 0 por ruta (rumbo suavizado, altura y posición cada G m): no cambia al avanzar, solo se extiende
 // v188: la altura y el rumbo que llegan de la app son escalonados (perfil muestreado cada varios metros): con 4 puntos de ±6 m se notaban "rampas y escalones" en la cámara y el ciclista.
 // Ahora se muestrea la altura cruda cada G m y se suaviza con un núcleo de ±28 m (pesos triangulares), y el rumbo con ±20 m; la altura se calcula con 8 muestras de adelanto.
 const KY_=[1,2,3,4,5,6,7,8,7,6,5,4,3,2,1], KB_=[1,2,3,4,5,4,3,2,1];     // 15 muestras = ±28 m ; 9 = ±16 m
-function traza(key,bFn,eFn,Dend){
-  let c=TRZ[key]; if(!c){ c=TRZ[key]={bs:[],ys:[],px:[0],pz:[0],yr:[],sx:[],sy:[]}; const ks=Object.keys(TRZ); if(ks.length>6)delete TRZ[ks[0]]; }
+/* v222: ⛰️ (Hugo, 24-dic, captura de la vista Alta en la subida al cerro Culiacán, un sendero en zigzag de 2,5 km con unos 40 % de pendiente media:
+   "El Culiacán no tiene paredes"). El desnivel se dibujaba siempre ×2,6 y la ladera real de `cost` ×1,3: en un zigzag, el suelo entre dos tramos del camino
+   toma la altura del tramo más cercano, y como el camino iba ×2,6 y la ladera ×1,3, del lado de un tramo y del otro no coincidían: paredes de decenas de metros.
+   Ahora la exageración es de cada ruta: 2,6 si las subidas son las de siempre (hasta ~10 %), menos cuanto más empinada (con 26 % o más, ×1: la pendiente real),
+   y la ladera real va con la misma (como mucho ×1,3), así los dos lados coinciden. Sale del 85 % más empinado de la ruta, en tramos de 48 m. */
+function exagRuta(eFn,tot){ const L=Math.min(tot>0?tot:8000,40000), g=[]; let ceros=0;
+  for(let D=0;D+48<=L;D+=24){ const q=Math.abs(eFn(D+48)-eFn(D))/48; if(!isFinite(q)) continue; if(!(tot>0)){ if(q===0){ if(++ceros>40) break; } else ceros=0; } g.push(q); }
+  if(g.length<3) return 2.6; g.sort((a,b)=>a-b); const g85=g[Math.floor(g.length*.85)];
+  return Math.max(1,Math.min(2.6,2.6*.1/Math.max(.01,g85))); }
+function traza(key,bFn,eFn,Dend,tot){
+  let c=TRZ[key]; if(!c){ c=TRZ[key]={bs:[],ys:[],px:[0],pz:[0],yr:[],sx:[],sy:[],ex:exagRuta(eFn,tot)}; const ks=Object.keys(TRZ); if(ks.length>6)delete TRZ[ks[0]]; }
   const hy=(KY_.length-1)/2, hb=(KB_.length-1)/2;
-  while(c.yr.length*G<=Dend+(hy+2)*G){ const i=c.yr.length, D=i*G; let e=0; for(const k of [-2,0,2])e+=eFn(Math.max(0,D+k)); c.yr.push(e/3*EXAG);
+  while(c.yr.length*G<=Dend+(hy+2)*G){ const i=c.yr.length, D=i*G; let e=0; for(const k of [-2,0,2])e+=eFn(Math.max(0,D+k)); c.yr.push(e/3*c.ex);
     const b=bFn(Math.max(0,D)); c.sx.push(Math.sin(b)); c.sy.push(Math.cos(b)); }
   while(c.bs.length*G<=Dend){ const i=c.bs.length;
     let s=0,w=0; for(let k=-hy;k<=hy;k++){ const j=Math.max(0,i+k), wt=KY_[k+hy]; s+=c.yr[j]*wt; w+=wt; } c.ys.push(s/w);
@@ -4135,7 +4148,7 @@ function construir(S,DAn,REB){
   N=Math.ceil((d+REB+700-Ds)/G)+1, SS=[];
   // v180: grilla FIJA cada 4 m de distancia absoluta: los vértices no cambian cuando avanzás. v184: además se integra desde el km 0 (con caché por ruta,
   // `S.key`) para que las coordenadas sean absolutas y la grilla del terreno quede fija en el mundo (no se mueve ni "nada" al avanzar).
-  const T=traza(S.key||'_',bFn,eFn,d+REB+720), i0=Ds/G, bs=T.bs.slice(i0,i0+N), ys=T.ys.slice(i0,i0+N), px=T.px.slice(i0,i0+N), pz=T.pz.slice(i0,i0+N);
+  const T=traza(S.key||'_',bFn,eFn,d+REB+720,S.total); EXAG=T.ex; const i0=Ds/G, bs=T.bs.slice(i0,i0+N), ys=T.ys.slice(i0,i0+N), px=T.px.slice(i0,i0+N), pz=T.pz.slice(i0,i0+N);
   for(let i=0;i<N;i++)SS.push(Ds+i*G-d);
   const rx=bs.map(b=>Math.cos(b)), rz=bs.map(b=>-Math.sin(b));   // derecha de la marcha
   const atD=(D)=>{ const k=Math.max(0,Math.min(N-1.001,(D-Ds)/G)), i=Math.floor(k), t=k-i;
@@ -4155,7 +4168,7 @@ function construir(S,DAn,REB){
      de los costados sigue la ladera y la barranca de verdad y toma su color (verde selva, casas, arena); no se usan la pared, el valle ni el agua del escenario
      (Hugo, 17-nov, Ixtapa–Zihuatanejo: "no se parece al recorrido": había pared de roca pelada y agua donde hay ladera de selva). Lo que queda al nivel del mar
      y con color de agua se dibuja como agua. Alturas ×1,3 (el camino va ×EXAG). */
-  const CO=S.cost?[]:null, CSX=1.3;
+  const CO=S.cost?[]:null, CSX=Math.min(1.3,T.ex);   // v222: la ladera real con la misma exageración que el camino (como mucho ×1,3)
   if(CO){ for(let i=0;i<N;i++){ const D=Ds+i*G, q=S.cost(D); if(q) q.e=eFn(D); CO.push(q); } if(!CO.some(Boolean)) CO.length=0; }
   const hayCO=!!(CO&&CO.length);
   // v209: mar lejano (S.mar(D) = [izq, der] metros hasta donde empieza el mar; 0 = no hay) y altura real del camino por muestra para bajar al nivel del mar
@@ -4230,8 +4243,8 @@ function construir(S,DAn,REB){
   const aguaD=(x,z)=>{ const L=lhash.get(Math.floor(x/LCB)*4096+Math.floor(z/LCB)); if(!L)return null; let bd=1e18,be=null;
     for(const s of L){ const dx=s[2]-s[0], dz=s[3]-s[1], l2=dx*dx+dz*dz||1e-9; let u=((x-s[0])*dx+(z-s[1])*dz)/l2; u=u<0?0:u>1?1:u; const qx=s[0]+dx*u-x, qz=s[1]+dz*u-z, d2=qx*qx+qz*qz; if(d2<bd){bd=d2;be=s[4];} }
     return be?{d:Math.sqrt(bd),e:be}:null; };
-  const gT=(x,z,low)=>{ const [k,bd]=near(x,z);
-    const dist=Math.sqrt(bd), s=((x-px[k])*rx[k]+(z-pz[k])*rz[k])>=0?1:-1, dy=DYF[s<0?lT:rT](ys[k]); let y=0, agua=false;
+  // altura del suelo vista desde la muestra k del camino (ladera real de `cost` o la del escenario)
+  const lad=(k,bd,x,z)=>{ const dist=Math.sqrt(bd), s=((x-px[k])*rx[k]+(z-pz[k])*rz[k])>=0?1:-1, dy=DYF[s<0?lT:rT](ys[k]); let y=0, agua=false;
     const cq=hayCO?CO[k]:null;
     if(cq&&dist>OFS[0]){ const H=cq.h[s<0?0:1], O=cq.off; let hh;                                            // v193: ladera real
       if(dist<=O[0]) hh=H[0]*(dist-OFS[0])/Math.max(.5,O[0]-OFS[0]);
@@ -4240,6 +4253,41 @@ function construir(S,DAn,REB){
       if(cq.e+hh<=.8&&cq.agua[s<0?0:1]){ hh=Math.max(-cq.e,-60); agua=true; }
       y=hh*CSX; }
     else if(dist>OFS[0]){let j=1;while(j<OFS.length-1&&dist>OFS[j])j++;const u=Math.min(1,(dist-OFS[j-1])/(OFS[j]-OFS[j-1]));y=dy[j-1]+(dy[j]-dy[j-1])*u;}
+    return [y,dist,s,agua]; };
+  /* v222: ⛰️ con la ladera real (`cost`), el suelo sale de una NUBE DE PUNTOS: cada 3 muestras del camino, los 7 puntos de cada costado (6…180 m, al costado
+     de esa muestra) con su altura, más el borde de la banquina a la altura del camino; cada vértice del suelo promedia los 8 más cercanos (peso 1/d²).
+     Antes cada vértice tomaba el perfil de la muestra del camino más cercana como si estuviera justo al costado: en una curva cerrada de zigzag el costado gira
+     mucho en pocos metros y dos vértices vecinos podían leer uno la subida y el otro la bajada (escalones de más de 100 m: "paredes"). */
+  const NB=24, nbk=new Map(), nbI=v=>Math.floor(v/NB); let nNub=0;
+  const FB=160, fbk=new Map(), fbI=v=>Math.floor(v/FB);   // lejos: promedios por celdas de 160 m
+  if(hayCO){ const put=(x,z,h)=>{ const kk=nbI(x)*4096+nbI(z); let L=nbk.get(kk); if(!L){L=[];nbk.set(kk,L);} L.push(x,z,h); nNub++;
+      const fk=fbI(x)*4096+fbI(z); let F=fbk.get(fk); if(!F){F=[0,0,0,0];fbk.set(fk,F);} F[0]+=x;F[1]+=z;F[2]+=h;F[3]++; };
+    for(let k=0;k<N;k++){ const cq=CO[k]; if(!cq) continue; for(const si of [0,1]){ const sg=si?1:-1; put(px[k]+rx[k]*sg*OFS[0],pz[k]+rz[k]*sg*OFS[0],ys[k]);
+        if(k%3&&k!==N-1) continue; const H=cq.h[si], O=cq.off;
+        // en una curva cerrada el costado gira mucho en pocos metros y el rumbo dibujado (suavizado) no es el de la foto: ahí solo los puntos cercanos
+        const gi=Math.abs(Math.atan2(Math.sin(bs[Math.min(N-1,k+4)]-bs[Math.max(0,k-4)]),Math.cos(bs[Math.min(N-1,k+4)]-bs[Math.max(0,k-4)]))), oMax=gi>.5?12:gi>.25?35:gi>.12?100:1e9;
+        for(let j=0;j<O.length;j++){ if(O[j]>oMax) break; let hh=H[j]; if(cq.e+hh<=.8&&cq.agua[si]) hh=Math.max(-cq.e,-60); put(px[k]+rx[k]*sg*O[j],pz[k]+rz[k]*sg*O[j],ys[k]+hh*CSX); } } } }
+  const nube=(x,z)=>{ const cx=nbI(x), cz=nbI(z), bd=[], bh=[]; let r=0;
+    for(;r<=8;r++){ for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++){ if(Math.max(Math.abs(a),Math.abs(b))!==r)continue; const L=nbk.get((cx+a)*4096+(cz+b)); if(!L)continue;
+        for(let i=0;i<L.length;i+=3){ const dx=L[i]-x, dz=L[i+1]-z, d2=dx*dx+dz*dz; if(bd.length<8){ bd.push(d2); bh.push(L[i+2]); } else { let m=0; for(let q=1;q<8;q++) if(bd[q]>bd[m]) m=q; if(d2<bd[m]){ bd[m]=d2; bh[m]=L[i+2]; } } } }
+      if(bd.length>=8){ const mx=Math.max(...bd); if(mx<=(r*NB)*(r*NB)) break; } }
+    let near_=null, dmin=1e9; if(bd.length){ let sw=0, sh=0; for(let i=0;i<bd.length;i++){ const w=1/(bd[i]+4); sw+=w; sh+=w*bh[i]; if(bd[i]<dmin)dmin=bd[i]; } near_=sh/sw; dmin=Math.sqrt(dmin); }
+    if(near_!=null&&dmin<110) return near_;
+    // lejos de todo punto: promedio pesado de las celdas de 160 m alrededor (sin escalones), y entre 110 y 180 m se pasa de una cosa a la otra
+    const fx=fbI(x), fz=fbI(z); let sw=0, sh=0;
+    for(let a=-4;a<=4;a++)for(let b=-4;b<=4;b++){ const F=fbk.get((fx+a)*4096+(fz+b)); if(!F)continue; const dx=F[0]/F[3]-x, dz=F[1]/F[3]-z, w=F[3]/(dx*dx+dz*dz+400); sw+=w; sh+=w*F[2]/F[3]; }
+    const lejos=sw>0?sh/sw:null; if(lejos==null) return near_; if(near_==null) return lejos;
+    const u=Math.min(1,(dmin-110)/70), su=u*u*(3-2*u); return near_+(lejos-near_)*su; };
+  // v222: la muestra más cercana de OTRO tramo del camino (más de 48 m antes o después): en un zigzag el suelo entre dos tramos mezcla lo que dice cada uno
+  const near2=(x,z,k1)=>{ let k=-1,bd=1e18; const cx=cI(x), cz=cI(z);
+    for(let a=-3;a<=3;a++)for(let b=-3;b<=3;b++){ const l=bk.get((cx+a)*4096+(cz+b)); if(!l)continue; for(const q of l){ if(Math.abs(q-k1)<=12)continue; const dx=px[q]-x,dz=pz[q]-z,d2=dx*dx+dz*dz; if(d2<bd){bd=d2;k=q;} } }
+    if(k<0) for(let q=0;q<N;q+=2){ if(Math.abs(q-k1)<=12)continue; const dx=px[q]-x,dz=pz[q]-z,d2=dx*dx+dz*dz; if(d2<bd){bd=d2;k=q;} }   // lejos: pasada gruesa
+    return [k,bd]; };
+  const gT=(x,z,low)=>{ const [k,bd]=near(x,z);
+    let [y,dist,s,agua]=lad(k,bd,x,z);
+    if(nNub&&dist>OFS[0]&&!agua){ const yn=nube(x,z); if(yn!=null) y=yn-ys[k]; }
+    else if(!agua&&dist>HW+SH){ const [k2,b2]=near2(x,z,k); if(k2>=0&&b2<bd*9+900){ const r2=lad(k2,b2,x,z); if(!r2[3]){ const w2=bd/(bd+b2), y2=ys[k2]+r2[0]-ys[k];
+        const u=Math.min(1,(dist-HW-SH)/6); y=y+(y2-y)*w2*u; } } }   // pesos d²: en el límite entre los dos tramos, mitad y mitad (sin escalón); junto a la calzada manda la suya
     // una zanja suave junto a la calzada (-0,55 m a 4 m, 0 a 12 m): los triángulos de 3 m que cruzan la calzada interpolan alturas de vértices que eligieron tramos distintos y,
     // en una pendiente, podían quedar por encima del asfalto (una cuña de pasto/arena sobre el camino)
     if(hayMR&&MR[k]&&!agua){ const r=MR[k][s<0?0:1];                                                                 // v209: mar lejano: la costa baja en 80 m
@@ -4673,7 +4721,7 @@ function construir(S,DAn,REB){
   return P3; };
   SWc=null;
   const st_={A,AW,M,R,Sh,TE:TE||[],TG,RB,RG};   // v216: lo que no cambia en el tramo (va a la placa de video una sola vez)
-  const frame=(S1)=>{ S=S1; d=S1.d; crank=S1.crank; SWc=null; A=[]; Sh=[];
+  const frame=(S1)=>{ S=S1; d=S1.d; crank=S1.crank; SWc=null; A=[]; Sh=[]; EXAG=T.ex;
   // los demás (fantasma, corredores de la Carrera Virtual y de la sala): dentro de lo que cubre la grilla, de lejos a cerca
   (S.riders||[]).filter(q=>q.s>-(ATR-2)&&q.s<680).sort((a_,b_)=>b_.s-a_.s).forEach((q,i)=>ciclista({s:q.s,lat:q.lat||0,jer:col(q.color||'#9fb0c0'),crank:q.crank||0,v:q.v!=null?q.v:S.v,wd:(S.d||0)+q.s,w:q.w,ftp:S.ftp,key:'r'+(q.id||q.color||i),fin:q.fin||(S.total>0&&(S.d||0)+q.s>=S.total-.5)}));
   const P3=ciclista({s:0,lat:0,jer:S.jersey?col(S.jersey):[.18,.44,.62],crank,v:S.v,own:true,w:S.w,ftp:S.ftp,key:'yo',fin:S.total>0&&d>=S.total-.5});
