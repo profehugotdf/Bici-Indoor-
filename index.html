@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bici Indoor · v215</title>
+<title>Bici Indoor · v216</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#273040;
@@ -121,7 +121,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Bici Indoor · v215</h1>
+  <h1>Bici Indoor · v216</h1>
   <p class="sub">Rodillo FE-C + recorrido o modo libre. Corré contra tu fantasma.</p>
   <!-- v213: aviso cuando la app se abrió adentro de WhatsApp (u otra app): ahí no hay Bluetooth ni USB -->
   <div id="appAjena" class="card hidden" style="border-color:#f0883e">
@@ -855,6 +855,12 @@ function bigPersist(k,v){
     tx.onerror=tx.onabort=()=>{ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+((tx.error&&tx.error.message)||"error"),"#f85149"); } };
   }catch(e){ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+e.message,"#f85149"); } }
 }
+// v216: 🎞️🚴 animaciones (Hugo, 24-dic, de la propuesta del issue #1 eligió "Vamos por la 1 y 2").
+//   1) Fluidez: la vista 3D de rutas rearmaba todo el paisaje en cada cuadro (~22 ms de cálculo por cuadro en la prueba). Ahora `construir` lo arma una vez
+//      cada 60 m (REB), lo deja en la placa de video y en cada cuadro `frame` arma solo los ciclistas y la cámara (~1 ms). Los árboles se mecen con el viento
+//      en el sombreador (aSw/uWind), los cerros van alrededor de la cámara y dan la vuelta entera (la frontal y el dron ya tienen cerros atrás).
+//   2) Ciclista más vivo (`pose`): de pie en subidas fuertes (>7 % apretando) y en sprints (>140 % del FTP) con la bici que se mece abajo; más balanceo con más
+//      vatios; la cabeza baja con el esfuerzo; manos abajo en el manubrio a más de 41 km/h. Los cambios de pose son graduales. Vale para vos, la sala y la Carrera Virtual.
 // v215: 🚲 rodillos que por Bluetooth no tienen FTMS (Hugo, 16-dic: el BKOOL Smart Pro del hermano se conecta al iPhone, y en Zwift por
 //   Bluetooth aparece como "Fuente de potencia" pero "Resistencia: Buscar"). Antes la app solo listaba rodillos FTMS, así que ese no aparecía.
 //   Ahora también se conecta por Cycling Power (y por nombre BKOOL): potencia y cadencia, sin manejar la resistencia, y lo avisa.
@@ -1851,7 +1857,7 @@ const SCENES={
 // todo lo guardado cada vez. Se renueva al guardar.
 let scenesCache=null;
 function loadScenes(){ if(!scenesCache){ try{ scenesCache=JSON.parse(localStorage.getItem("bici_scenes")||"{}"); }catch(_){ scenesCache={}; } } return scenesCache; }
-function saveScenes(o){ scenesCache=o; try{localStorage.setItem("bici_scenes",JSON.stringify(o)); return true;}catch(e){ return false; } }
+function saveScenes(o){ scenesCache=o; try{ GLR.invalidar(); }catch(_){}   /* v216: el paisaje 3D se rearma */ try{localStorage.setItem("bici_scenes",JSON.stringify(o)); return true;}catch(e){ return false; } }
 let scenePreviewSegs=null; // mientras se dibuja la vista previa del editor: tramos editados, todavía sin guardar
 function getRouteScenes(routeName){ if(scenePreviewSegs&&routeName===sceneEditRoute) return scenePreviewSegs;
   const all=loadScenes(); return (routeName&&all[routeName])||[{km:0,scene:"rural"}]; }
@@ -1973,7 +1979,7 @@ async function marCalcular(name,M){
   // las fotos que no llegaron (sin conexión, sin la base de Rumbo) se vuelven a pedir en un minuto; mientras, se usa lo que hay
   if(sinFoto){ for(const k of ks) if(!T[k]||!T[k].px){ const [x,y]=k.split("/").map(Number); MAR.tiles.delete(z+"/"+(((x%NT)+NT)%NT)+"/"+y); }
     setTimeout(()=>{ if(MAR.rutas[name]===M) delete MAR.rutas[name]; },60000); }
-  M.r=R; M.n=n; M.ok=true; M.estado="mar a "+conMar+" de "+(n*2)+" costados (cada 50 m)"+(sinFoto?" · "+sinFoto+" sin foto":"")+" · fotos: "+Object.entries(F).map(([k,v])=>k+" "+v).join(", ");
+  M.r=R; M.n=n; M.ok=true; try{ GLR.invalidar(); }catch(_){} M.estado="mar a "+conMar+" de "+(n*2)+" costados (cada 50 m)"+(sinFoto?" · "+sinFoto+" sin foto":"")+" · fotos: "+Object.entries(F).map(([k,v])=>k+" "+v).join(", ");
 }
 // [izquierda, derecha]: a cuántos metros del camino empieza el mar (0 = no hay) en la distancia d, en el sentido de la marcha. null si todavía no está.
 function marFn(name){ if(!name) return null; let M=MAR.rutas[name];
@@ -2506,7 +2512,7 @@ function uphillSideAt(routeName,d){
 // por si ida y vuelta no miden exactamente lo mismo con el GPS). Agua/pared manuales se invierten de lado.
 let sceneOptsCache=null, turnCache={}, sceneEditOutBack=false;
 function loadSceneOpts(){ if(!sceneOptsCache){ try{sceneOptsCache=JSON.parse(localStorage.getItem("bici_scene_opts")||"{}");}catch(_){sceneOptsCache={};} } return sceneOptsCache; }
-function saveSceneOpts(o){ sceneOptsCache=o; try{localStorage.setItem("bici_scene_opts",JSON.stringify(o)); return true;}catch(e){ return false; } }
+function saveSceneOpts(o){ sceneOptsCache=o; try{ GLR.invalidar(); }catch(_){} try{localStorage.setItem("bici_scene_opts",JSON.stringify(o)); return true;}catch(e){ return false; } }
 function outBackFor(routeName){
   if(scenePreviewSegs&&routeName===sceneEditRoute) return sceneEditOutBack;
   const o=loadSceneOpts()[routeName]; return !!(o&&o.outBack);
@@ -2624,7 +2630,7 @@ function drawMountains(ctx,w,horizon,camB,sc,f){
 // peaks: cerros con nombre (OpenStreetMap). ground: color real del suelo a cada lado del camino, cada 100 m.
 let routeExtraCache=null; const RX_DEC={};
 function loadRouteExtra(){ if(!routeExtraCache){ try{ routeExtraCache=JSON.parse(bigGet("bici_route_extra")||"{}")||{}; }catch(_){ routeExtraCache={}; } } return routeExtraCache; }
-function setRouteExtra(name,o){ const all=loadRouteExtra(); if(o) all[name]=o; else delete all[name]; routeExtraCache=all; delete RX_DEC[name]; try{ bigSet("bici_route_extra",JSON.stringify(all)); }catch(_){} }
+function setRouteExtra(name,o){ try{ GLR.invalidar(); }catch(_){} const all=loadRouteExtra(); if(o) all[name]=o; else delete all[name]; routeExtraCache=all; delete RX_DEC[name]; try{ bigSet("bici_route_extra",JSON.stringify(all)); }catch(_){} }
 function b64u8(s){ const b=atob(s.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((s.length+3)%4)); return Uint8Array.from(b,c=>c.charCodeAt(0)); }
 function routeExtra(name){
   if(!name) return null; if(RX_DEC[name]!==undefined) return RX_DEC[name];
@@ -3776,7 +3782,7 @@ function drawRoad(){
       // v210: los de la sala en vivo
       const tN=performance.now(), dtS=SALA.tDraw?Math.min(.2,(tN-SALA.tDraw)/1000):0; SALA.tDraw=tN;
       const salaR=salaEnCarrera()?salaRiders(dNow,dtS).filter(r=>r.s>=-glCamAtrasM()):[], nG=riders.length; riders.push(...salaR);
-      if(GLR.draw(ctx,w,h,{key:"v|"+fname+"|"+total,d:dNow,bFn:bearingAt,eFn:eleAt,sc:sceneSuave(fname,dNow,sc),scFn:dd=>sceneAt(fname,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:roadCrank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,luz:ex.luz,wx:ex.wx,v:v,riders})){
+      if(GLR.draw(ctx,w,h,{key:"v|"+fname+"|"+total,d:dNow,w:curPower||0,ftp:ftpVal(),bFn:bearingAt,eFn:eleAt,sc:sceneSuave(fname,dNow,sc),scFn:dd=>sceneAt(fname,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:roadCrank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,luz:ex.luz,wx:ex.wx,v:v,riders})){
         if(ghost){ const gap=Math.round(dNow-gNow), ahead=gap>=0;
           if(nG){ const p=GLR.proj()[0]; if(p) glMarcas(ctx,[{x:p.x,y:p.y,color:"#9fb0c0",gap}]); }   // v206: solo el puntito (la distancia va arriba)
           const lbl=(ahead?"+":"−")+Math.abs(gap)+" m "+(ahead?"adelante":"atrás");
@@ -3825,11 +3831,14 @@ function drawRoad(){
 // horizonte real de Rumbo o cerros inventados, el ciclista de atrás) y lo dibuja en un canvas WebGL aparte; el resultado se copia
 // al canvas 2D de la tarjeta (el cielo va degradé en 2D, abajo). Si WebGL no está o falla, devuelve false y se usa el dibujo 2D de siempre.
 const GLR=(()=>{'use strict';
-const VS='attribute vec3 aPos;attribute vec3 aNor;attribute vec3 aCol;uniform mat4 uVP;uniform vec3 uSun;uniform float uL;varying vec3 vC;varying float vD;'+
- 'void main(){vec4 p=uVP*vec4(aPos,1.0);gl_Position=p;vD=p.w;vec3 n=normalize(aNor);float d=max(dot(n,uSun),0.0);float up=0.5+0.5*n.y;float lit=0.46+0.14*up+0.52*d;float l=min(1.0,mix(0.80+0.08*up,lit,uL));vC=aCol*l;}';
+// v216: aSw = (cuánto se mece este vértice con el viento, fase) y uWind = (dirección x, dirección z, tiempo): los árboles se mecen en la placa de video,
+// así el paisaje se arma una sola vez por tramo y no en cada cuadro
+const VS='attribute vec3 aPos;attribute vec3 aNor;attribute vec3 aCol;attribute vec2 aSw;uniform mat4 uVP;uniform vec3 uSun;uniform float uL;uniform vec3 uWind;varying vec3 vC;varying float vD;'+
+ 'void main(){vec3 P=aPos;if(aSw.x>0.0){float g=0.65+0.35*sin(uWind.z*1.9+aSw.y)+0.25*sin(uWind.z*0.7+aSw.y*1.7);P.xz+=uWind.xy*aSw.x*g;}vec4 p=uVP*vec4(P,1.0);gl_Position=p;vD=p.w;vec3 n=normalize(aNor);float d=max(dot(n,uSun),0.0);float up=0.5+0.5*n.y;float lit=0.46+0.14*up+0.52*d;float l=min(1.0,mix(0.80+0.08*up,lit,uL));vC=aCol*l;}';
 const FS='precision mediump float;varying vec3 vC;varying float vD;uniform vec3 uFog;uniform float uK;uniform float uAl;'+
  'void main(){float f=1.0-exp(-vD*uK);gl_FragColor=vec4(mix(vC,uFog,clamp(f,0.0,0.96)),uAl);}';
-let msB=0,cv=null,gl=null,prog=null,vbo=null,failed='',lost=false,msgs=[],q=1;
+let msB=0,msR=0,nR=0,cv=null,gl=null,prog=null,vbo=null,failed='',lost=false,msgs=[],q=1;
+let SWc=null;   // v216: árbol que se está dibujando (para que sus vértices se mezan): {y0,h,a,ph} o null
 const U={};
 const note=m=>{msgs.push(m);if(msgs.length>8)msgs.shift();};
 const col=c=>{ if(Array.isArray(c))return c; c=String(c||'#808080').trim();
@@ -3851,7 +3860,10 @@ function tri(B,a,b,c,k,fl,hint){const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=
   if(hint){const mx=(a[0]+b[0]+c[0])/3-hint[0],my=(a[1]+b[1]+c[1])/3-hint[1],mz=(a[2]+b[2]+c[2])/3-hint[2];if(nx*mx+ny*my+nz*mz<0){nx=-nx;ny=-ny;nz=-nz;}}
   else if(ny<0){nx=-nx;ny=-ny;nz=-nz;}
   if(fl){nx*=1-fl;nz*=1-fl;ny=ny*(1-fl)+fl;l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;}
-  B.push(a[0],a[1],a[2],nx,ny,nz,k[0],k[1],k[2],b[0],b[1],b[2],nx,ny,nz,k[0],k[1],k[2],c[0],c[1],c[2],nx,ny,nz,k[0],k[1],k[2]);}
+  const ph=SWc?SWc.ph:0;
+  B.push(a[0],a[1],a[2],nx,ny,nz,k[0],k[1],k[2],swv(a),ph,b[0],b[1],b[2],nx,ny,nz,k[0],k[1],k[2],swv(b),ph,c[0],c[1],c[2],nx,ny,nz,k[0],k[1],k[2],swv(c),ph);}
+// v216: cuánto se mece un vértice: nada al pie del árbol y más arriba (como antes: la copa se corre para donde sopla)
+function swv(p){ if(!SWc)return 0; let u=(p[1]-SWc.y0)/SWc.h; if(u<=0)return 0; if(u>1.2)u=1.2; return SWc.a*u*Math.sqrt(u); }
 const quad=(B,a,b,c,d,k,fl,hint)=>{tri(B,a,b,c,k,fl,hint);tri(B,a,c,d,k,fl,hint);};
 function obox(B,c,X,Y,Z,sx,sy,sz,k){ // caja orientada, ejes unitarios, tamaño total
   const p=(a,b,d)=>[c[0]+X[0]*a*sx/2+Y[0]*b*sy/2+Z[0]*d*sz/2,c[1]+X[1]*a*sx/2+Y[1]*b*sy/2+Z[1]*d*sz/2,c[2]+X[2]*a*sx/2+Y[2]*b*sy/2+Z[2]*d*sz/2];
@@ -3866,23 +3878,30 @@ function init(){
   gl=cv.getContext('webgl',{antialias:true,alpha:true,premultipliedAlpha:true,powerPreference:'high-performance'})||cv.getContext('experimental-webgl');
   if(!gl)throw new Error('este navegador no da WebGL');
   prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));
-  ['aPos','aNor','aCol'].forEach((a,i)=>gl.bindAttribLocation(prog,i,a));gl.linkProgram(prog);
+  ['aPos','aNor','aCol','aSw'].forEach((a,i)=>gl.bindAttribLocation(prog,i,a));gl.linkProgram(prog);
   if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw new Error('link: '+gl.getProgramInfoLog(prog));
-  for(const n of ['uVP','uSun','uFog','uK','uL','uAl'])U[n]=gl.getUniformLocation(prog,n);
+  for(const n of ['uVP','uSun','uFog','uK','uL','uAl','uWind'])U[n]=gl.getUniformLocation(prog,n);
   vbo=gl.createBuffer();
-  cv.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;note('contexto gráfico perdido');});
+  cv.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;CACHE.clear();note('contexto gráfico perdido');});
   cv.addEventListener('webglcontextrestored',()=>{try{lost=false;init2();note('contexto gráfico recuperado');}catch(e){failed=e.message;}});
 }
 function init2(){ // tras perder el contexto: recrea programa y buffer sin tocar el canvas
   prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));
-  ['aPos','aNor','aCol'].forEach((a,i)=>gl.bindAttribLocation(prog,i,a));gl.linkProgram(prog);
-  for(const n of ['uVP','uSun','uFog','uK','uL','uAl'])U[n]=gl.getUniformLocation(prog,n);vbo=gl.createBuffer();}
-function flush(B,VP,fog,K){
+  ['aPos','aNor','aCol','aSw'].forEach((a,i)=>gl.bindAttribLocation(prog,i,a));gl.linkProgram(prog);
+  for(const n of ['uVP','uSun','uFog','uK','uL','uAl','uWind'])U[n]=gl.getUniformLocation(prog,n);vbo=gl.createBuffer();CACHE.clear();}
+const NV=11;   // v216: números por vértice (posición, normal, color, viento)
+function attrs(){ for(let i=0;i<3;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,NV*4,i*12);} gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,2,gl.FLOAT,false,NV*4,36); }
+function flush(B,VP,fog,K){   // lo que cambia en cada cuadro (los ciclistas y sus sombras)
   if(!B.length)return;
-  gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(B),gl.DYNAMIC_DRAW);
-  for(let i=0;i<3;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12);}
+  gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(B),gl.DYNAMIC_DRAW); attrs();
   gl.uniformMatrix4fv(U.uVP,false,VP);gl.uniform3fv(U.uFog,fog);gl.uniform1f(U.uK,K);
-  gl.drawArrays(gl.TRIANGLES,0,B.length/9);
+  gl.drawArrays(gl.TRIANGLES,0,B.length/NV);
+}
+function flushG(g,VP,fog,K){   // v216: lo que ya está en la placa de video (el paisaje del tramo)
+  if(!g||!g.n)return;
+  gl.bindBuffer(gl.ARRAY_BUFFER,g.b); attrs();
+  gl.uniformMatrix4fv(U.uVP,false,VP);gl.uniform3fv(U.uFog,fog);gl.uniform1f(U.uK,K);
+  gl.drawArrays(gl.TRIANGLES,0,g.n);
 }
 /* ---- el mundo ---- */
 const G=4, HW=2.6, SH=1.6, EXAG=2.6;                // EXAG: el desnivel se dibuja ×2,6 (Hugo: se sentía muy leve en subidas y bajadas)                       // semiancho de la calzada y de la banquina (m)
@@ -3915,14 +3934,14 @@ function camDron(S,at,gH){
   if(foco){ const g=at(foco.s), sep=Math.hypot(g.x-me.x,g.z-me.z); c=[(me.x+g.x)/2,(me.y+g.y)/2+.6,(me.z+g.z)/2]; dist=Math.max(dist,sep*.8+6); alt+=sep*.18; }
   const fw=[Math.sin(me.b),0,Math.cos(me.b)], rt=[Math.cos(me.b),0,-Math.sin(me.b)], ca=Math.cos(ang)*dist, sa=Math.sin(ang)*dist;
   let eye=[c[0]+fw[0]*ca+rt[0]*sa, c[1]+alt, c[2]+fw[2]*ca+rt[2]*sa], tgt=c;
-  const now=performance.now();
-  if(!dronSm||now<dronSm.t||now-dronSm.t>500||!dronSm.e.every(isFinite)||dronSm.k!==S.key||Math.hypot(eye[0]-dronSm.e[0],eye[2]-dronSm.e[2])>60) dronSm={e:eye.slice(),g:tgt.slice(),t:now,k:S.key};
+  const now=performance.now(), M3=[me.x,me.y,me.z], rel=v=>[v[0]-M3[0],v[1]-M3[1],v[2]-M3[2]], abs=v=>[v[0]+M3[0],v[1]+M3[1],v[2]+M3[2]];
+  if(!dronSm||now<dronSm.t||now-dronSm.t>500||!dronSm.e.every(isFinite)||dronSm.k!==S.key||Math.hypot(eye[0]-M3[0]-dronSm.e[0],eye[2]-M3[2]-dronSm.e[2])>60) dronSm={e:rel(eye),g:rel(tgt),t:now,k:S.key};
   if(gH) eye[1]=dronAlto(eye,tgt,gH,me.y);   // v205: la toma pedida ya sale por encima del terreno
-  const dt=Math.min(.2,(now-dronSm.t)/1000), ke=1-Math.exp(-dt/.22), kg=1-Math.exp(-dt/.35);
-  for(let k=0;k<3;k++){ dronSm.e[k]=lerp(dronSm.e[k],eye[k],ke); dronSm.g[k]=lerp(dronSm.g[k],tgt[k],kg); } dronSm.t=now;
-  // el mundo está relativo a la cámara y la cámara avanza con vos: el suavizado va en coordenadas relativas, así no queda atrás
-  eye=dronSm.e.slice(); tgt=dronSm.g.slice(); eye[1]=Math.max(eye[1],me.y+.6);
-  if(gH){ eye[1]=dronAlto(eye,tgt,gH,me.y); dronSm.e[1]=eye[1]; }   // v205: y la suavizada también (si no, al pasar de una toma a otra podía cruzar un cerro)
+  const eR=rel(eye), gR=rel(tgt), dt=Math.min(.2,(now-dronSm.t)/1000), ke=1-Math.exp(-dt/.22), kg=1-Math.exp(-dt/.35);
+  for(let k=0;k<3;k++){ dronSm.e[k]=lerp(dronSm.e[k],eR[k],ke); dronSm.g[k]=lerp(dronSm.g[k],gR[k],kg); } dronSm.t=now;
+  // el suavizado va en coordenadas relativas a vos (la cámara avanza con vos), así no queda atrás. v216: el origen del mundo ahora es el comienzo del tramo, no la cámara
+  eye=abs(dronSm.e); tgt=abs(dronSm.g); eye[1]=Math.max(eye[1],me.y+.6);
+  if(gH){ eye[1]=dronAlto(eye,tgt,gH,me.y); dronSm.e[1]=eye[1]-M3[1]; }   // v205: y la suavizada también (si no, al pasar de una toma a otra podía cruzar un cerro)
   return {eye,tgt,fov:55};
 }
 // v205 (Hugo, 29-nov: "en el modo dron a veces pasa por abajo de la superficie"): el dron no se metía en cuenta el terreno, solo tu altura.
@@ -3936,25 +3955,46 @@ function dronAlto(eye,tgt,gH,yMe){
     const necesita=(g-tgt[1]*t)/(1-t); if(necesita>y) y=necesita; }
   return Math.min(y,yMe+90);
 }
+/* v216: 🎞️ FLUIDEZ (Hugo, 24-dic, eligió "1 y 2" de la propuesta de animaciones, issue #1). Antes `mundo` rearmaba TODO (suelo, árboles, casas, cerros) en cada
+   cuadro: unas 60 veces por segundo. Ahora `construir` arma el paisaje una vez por tramo de REB m (el origen del mundo es el comienzo del tramo, no la cámara),
+   lo sube a la placa de video (STATIC_DRAW) y en cada cuadro `frame` solo arma los ciclistas, sus sombras y la cámara. Lo que cambia con el viento se mece en
+   el sombreador (aSw, uWind). Se rearma al pasar al tramo siguiente, si cambia algo del escenario (`firma`) o si se pide (`GLR.invalidar`). */
+const REB=60, CACHE=new Map(); let VER=0;
+function firma(S,ATR){ const sc=S.sc||{}, W=S.wx&&S.wx.W, L=S.luz;
+  return [S.key,ATR,VER,sc.label||'',sc.decor||'',sc.wallSide||'',sc.waterSide||'',sc.waterKind||'',sc.casas||'',!!S.scFn,!!S.land,!!S.cost,!!S.infra,!!S.lin,!!S.mar,!!S.hz,!!S.gs,S.estilo||'',
+    W?[Math.round(W.v||0),Math.round((W.dir||0)/15),W.lluvia>0?1:0,Math.round((W.nubes||0)/25)].join(','):'', L?Math.round((L.az||0)*20)+','+(L.k>.1?1:0):''].join('|'); }
+function liberar(c){ if(c&&c.st&&c.st.gpu&&gl){ for(const k in c.st.gpu){ const g=c.st.gpu[k]; if(g&&g.b) gl.deleteBuffer(g.b); } } }
 function mundo(S){
-  const {d,bFn,eFn,sc,gs,hz,crank}=S, LDm=S.land||null, ATR=(S.camMode===3||S.camMode===4)?140:16, BK=ATR===16?10:120, Ds=Math.max(0,Math.floor((d-ATR)/G)*G),   // v204: frontal y dron miran hacia atrás: el mundo arranca 140 m detrás
-  N=Math.ceil((d+700-Ds)/G)+1, SS=[];
+  const ATR=(S.camMode===3||S.camMode===4)?140:16, f=firma(S,ATR), key=S.key+'|'+ATR;
+  let c=CACHE.get(key);
+  if(!c||c.f!==f||!(S.d>=c.DA&&S.d<c.DA+c.REB)){
+    const t0=performance.now(), DA=Math.max(0,Math.floor(S.d/REB)*REB);
+    if(c) liberar(c);
+    c=construir(S,DA,REB); c.f=f; CACHE.delete(key); CACHE.set(key,c);
+    while(CACHE.size>2){ const k0=CACHE.keys().next().value; liberar(CACHE.get(k0)); CACHE.delete(k0); }
+    msR=performance.now()-t0; nR++; }
+  return c.frame(S); }
+function construir(S,DAn,REB){
+  SWc=null;
+  let d=DAn, crank=S.crank; const {bFn,eFn,sc,gs,hz}=S, LDm=S.land||null, ATR=(S.camMode===3||S.camMode===4)?140:16, BK=ATR===16?10:120, Ds=Math.max(0,Math.floor((d-ATR)/G)*G),   // v204: frontal y dron miran hacia atrás: el mundo arranca 140 m detrás
+  N=Math.ceil((d+REB+700-Ds)/G)+1, SS=[];
   // v180: grilla FIJA cada 4 m de distancia absoluta: los vértices no cambian cuando avanzás. v184: además se integra desde el km 0 (con caché por ruta,
   // `S.key`) para que las coordenadas sean absolutas y la grilla del terreno quede fija en el mundo (no se mueve ni "nada" al avanzar).
-  const T=traza(S.key||'_',bFn,eFn,d+720), i0=Ds/G, bs=T.bs.slice(i0,i0+N), ys=T.ys.slice(i0,i0+N), px=T.px.slice(i0,i0+N), pz=T.pz.slice(i0,i0+N);
+  const T=traza(S.key||'_',bFn,eFn,d+REB+720), i0=Ds/G, bs=T.bs.slice(i0,i0+N), ys=T.ys.slice(i0,i0+N), px=T.px.slice(i0,i0+N), pz=T.pz.slice(i0,i0+N);
   for(let i=0;i<N;i++)SS.push(Ds+i*G-d);
   const rx=bs.map(b=>Math.cos(b)), rz=bs.map(b=>-Math.sin(b));   // derecha de la marcha
   const atD=(D)=>{ const k=Math.max(0,Math.min(N-1.001,(D-Ds)/G)), i=Math.floor(k), t=k-i;
     const y0=ys[Math.max(0,i-1)],y1=ys[i],y2=ys[i+1],y3=ys[Math.min(N-1,i+2)], yy=y1+.5*t*(y2-y0+t*(2*y0-5*y1+4*y2-y3+t*(3*(y1-y2)+y3-y0)));
     return {x:px[i]+(px[i+1]-px[i])*t,y:yy,z:pz[i]+(pz[i+1]-pz[i])*t,b:Math.atan2(Math.sin(bs[i])*(1-t)+Math.sin(bs[i+1])*t,Math.cos(bs[i])*(1-t)+Math.cos(bs[i+1])*t)}; };
-  const C=atD(d), Cx=C.x, Cz=C.z; for(let i=0;i<N;i++){px[i]-=C.x;pz[i]-=C.z;ys[i]-=C.y;}      // todo relativo a la cámara
+  const C=atD(d), Cx=C.x, Cz=C.z, MC=atD(d+REB/2), Gx=MC.x, Gz=MC.z; for(let i=0;i<N;i++){px[i]-=C.x;pz[i]-=C.z;ys[i]-=C.y;}      // todo relativo al comienzo del tramo (v216; antes, a la cámara). La grilla del suelo se centra en el medio del tramo
   const P=(i,o,dy)=>[px[i]+rx[i]*o,ys[i]+(dy||0),pz[i]+rz[i]*o];
   const at=(s)=>{ const a=atD(d+s); return {x:a.x,y:a.y,z:a.z,rx:Math.cos(a.b),rz:-Math.sin(a.b),b:a.b}; };
   /* v189: clima (solo en tu recorrido en vivo con el clima prendido; S.wx={W,t}): nubes y velo gris en el cielo, niebla más densa con lluvia y nubes, asfalto y suelo mojados (más oscuros),
      y los árboles se mecen con el viento (la copa se corre para donde sopla, con ráfagas) */
   const W=S.wx&&S.wx.W||null, TW=S.wx?S.wx.t:0, wet=!!(W&&W.lluvia>0), gris=W?Math.min(.62,(W.nubes||0)/100*.42+(wet?.18+Math.min(.15,W.lluvia*.03):0)):0;
   const wDir=W?(W.dir+180)*Math.PI/180:0, wAmp=W?Math.min(1,(W.v||0)/11):0;
-  const sway=(x,z,hh,fr)=>{ if(!wAmp)return [0,0]; const ph=x*.37+z*.21, g=.65+.35*Math.sin(TW*1.9+ph)+.25*Math.sin(TW*.7+ph*1.7), a=wAmp*g*hh*.07*fr; return [Math.sin(wDir)*a,Math.cos(wDir)*a]; };
+  // v216: el vaivén lo hace la placa de video (uWind): acá solo se marca cada árbol (swOn: base, alto, fuerza y fase por su lugar real) y las copas ya no se corren a mano
+  const sway=()=>[0,0], swOn=(x,y,z,hh)=>{ SWc=wAmp?{y0:y,h:Math.max(1,hh),a:wAmp*hh*.07,ph:(x+Cx)*.37+(z+Cz)*.21}:null; }, swOff=()=>{ SWc=null; };
   const skyA=col(sc.sky[0]), skyB=mix(col(sc.sky[1]),[.5,.54,.58],gris*.8), gcol=tone(col(sc.ground),wet?.86:1), asf=tone(col(sc.asphalt),wet?.8:1);
   /* v193: terreno REAL a los costados que manda Rumbo (`cost`: 7 alturas por lado respecto del camino y colores de la foto satelital, cada 25 m). Con eso el suelo
      de los costados sigue la ladera y la barranca de verdad y toma su color (verde selva, casas, arena); no se usan la pared, el valle ni el agua del escenario
@@ -3970,7 +4010,7 @@ function mundo(S){
   const lT=hayCO?'normal':sc.wallSide==='left'?'wall':(sc.waterSide==='left'?'water':(sc.wallSide==='right'?'valley':'normal'));
   const rT=hayCO?'normal':sc.wallSide==='right'?'wall':(sc.waterSide==='right'?'water':(sc.wallSide==='left'?'valley':'normal'));
   const WL=(typeof WATER_LOOK!=='undefined'&&WATER_LOOK[sc.waterKind||'mar'])||{mid:'#2d7ea8',top:'#7fc4e0'}, wcol=col(WL.mid), wnear=col(WL.top||WL.mid);
-  const A=[], M=[], AW=[];                       // A: el mundo; M: cerros lejanos; AW (v209): el mar lejano, con menos bruma
+  let A=[]; const M=[], AW=[];                  // A: el mundo; M: cerros lejanos; AW (v209): el mar lejano, con menos bruma. v216: A pasa a ser la de los ciclistas en cada cuadro
   /* calzada, banquinas, costados */
   const OFS=[HW+SH,HW+SH+2.5,HW+SH+10,40,130,400,1500];
   // v182: el campo de los costados YA NO copia la altura del camino hasta 400 m al costado: en una subida con curva eso armaba un "panel" de tierra delante
@@ -4003,7 +4043,7 @@ function mundo(S){
     return [k,bd]; };
   /* v187: luz y sombras. El sol sale de LUZ.az (rumbo absoluto) a 42° de altura; las sombras son polígonos oscuros (casco convexo del pie y la copa corridos) sobre el suelo */
   const LZ=S.luz||{az:.55,k:1}, ELV=.74, sunV=[Math.sin(LZ.az)*Math.cos(ELV),Math.sin(ELV),Math.cos(LZ.az)*Math.cos(ELV)];
-  const Sh=[], shOn=LZ.k>.1;
+  let Sh=[]; const shOn=LZ.k>.1;
   const hull=pts=>{ pts=pts.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]); const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]); const lo=[]; for(const p of pts){ while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop(); lo.push(p); }
     const up=[]; for(let i=pts.length-1;i>=0;i--){ const p=pts[i]; while(up.length>=2&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop(); up.push(p); } lo.pop(); up.pop(); return lo.concat(up); };
   const offS=h=>[-sunV[0]/sunV[1]*h,-sunV[2]/sunV[1]*h];
@@ -4097,7 +4137,7 @@ function mundo(S){
         if(i%3===0)obox(A,P(i,0,H-.12),[rx[i],0,rz[i]],[0,1,0],[Math.sin(bs[i]),0,Math.cos(bs[i])],.5,.1,1.2,[1,.95,.7]); }
       if(IT[i]>.9&&IT[i+1]>.9&&!(i>0&&IT[i-1]>.9)){ const H=5.2; obox(A,P(i,0,H+.7),[rx[i],0,rz[i]],[0,1,0],[Math.sin(bs[i]),0,Math.cos(bs[i])],2*(h0+1.4),1.4,1.2,[.5,.5,.48]); }   // dintel de la boca
     }
-    if((!vl||vl.linea)&&SS[i]<240&&Math.floor(dd/8)%2===0)qR(P(i,-.07,.03),P(i,.07,.03),P(i+1,.07,.03),P(i+1,-.07,.03),[.95,.93,.78]);   // raya central
+    if((!vl||vl.linea)&&SS[i]<240+REB&&Math.floor(dd/8)%2===0)qR(P(i,-.07,.03),P(i,.07,.03),P(i+1,.07,.03),P(i+1,-.07,.03),[.95,.93,.78]);   // raya central
     if(!vl||!vl.unp)for(const sg of [-1,1])qR(P(i,sg*(h0-.35),.03),P(i,sg*(h0-.2),.03),P(i+1,sg*(h1-.2),.03),P(i+1,sg*(h1-.35),.03),[.9,.9,.88]);
   }
   /* terreno: grilla FIJA en el mundo en 4 niveles (celdas de 3, 12, 48 y 192 m); la altura de cada vértice sale de la calzada más cercana */
@@ -4105,7 +4145,7 @@ function mundo(S){
   const LVL=[[3,24],[12,20],[48,16],[192,16]];
   let prev=null;
   for(let L=0;L<LVL.length;L++){
-    const [cs,hh]=LVL[L], n=2*hh, ox=Math.floor(Cx/cs)*cs-hh*cs, oz=Math.floor(Cz/cs)*cs-hh*cs, V=[], low=0.22*L;
+    const [cs,hh]=LVL[L], n=2*hh, ox=Math.floor(Gx/cs)*cs-hh*cs, oz=Math.floor(Gz/cs)*cs-hh*cs, V=[], low=0.22*L;
     for(let iz=0;iz<=n;iz++)for(let ix=0;ix<=n;ix++){const x=ox+ix*cs-Cx, z=oz+iz*cs-Cz; V.push(gT(x,z,low));}
     for(let iz=0;iz<n;iz++)for(let ix=0;ix<n;ix++){
       const x0=ox+ix*cs-Cx, z0=oz+iz*cs-Cz;
@@ -4139,15 +4179,15 @@ function mundo(S){
   const vegE=(c,dd,key)=>vegC(c)&&!!VEGL[decAt(dd,key)];   // v196: con escenario Yungas, el monte de los costados lo pone el escenario (no el uso del suelo de Rumbo)
   function landGL(){
     const STEP=12.5, sur=!!LDm.sur, SKIP=s=>{ const T=s<0?lT:rT; return T!=='normal'; };
-    const arbol=(x,y,z,hh,tipo,r)=>{ const trunk=[.30,.21,.14]; shTree(x,z,hh); const [wx1,wz1]=sway(x,z,hh,.8), [wx2,wz2]=sway(x,z,hh,1), [wx0,wz0]=sway(x,z,hh,.5);
+    const arbol=(x,y,z,hh,tipo,r)=>{ swOn(x,y,z,hh); try{ arbol0(x,y,z,hh,tipo,r); } finally { swOff(); } }, arbol0=(x,y,z,hh,tipo,r)=>{ const trunk=[.30,.21,.14]; shTree(x,z,hh); const [wx1,wz1]=sway(x,z,hh,.8), [wx2,wz2]=sway(x,z,hh,1), [wx0,wz0]=sway(x,z,hh,.5);
       if(tipo==='lenga'){ const leaf=mix([.20,.40,.16],[.78,.45,.14],r<.3?.8:r*.3); obox(A,[x,y+hh*.15,z],[1,0,0],[0,1,0],[0,0,1],.3,hh*.3,.3,trunk); cone(A,x,y+hh*.25,z,hh*.3,hh*.75,leaf,7,wx2,wz2); return; }
       if(tipo==='pino'){ const leaf=mix([.1,.3,.16],[.18,.42,.2],r); obox(A,[x,y+hh*.1,z],[1,0,0],[0,1,0],[0,0,1],.3,hh*.2,.3,trunk);
         cone(A,x,y+hh*.12,z,hh*.2,hh*.5,leaf,7,wx0,wz0); cone(A,x+wx0*.6,y+hh*.4,z+wz0*.6,hh*.16,hh*.42,tone(leaf,1.08),7,wx1-wx0*.6,wz1-wz0*.6); cone(A,x+wx1*.7,y+hh*.62,z+wz1*.7,hh*.11,hh*.38,tone(leaf,1.14),7,wx2-wx1*.7,wz2-wz1*.7); return; }
       const leaf=mix([.15,.4,.18],[.3,.52,.2],r); obox(A,[x,y+hh*.22,z],[1,0,0],[0,1,0],[0,0,1],.35,hh*.44,.35,trunk);
       cone(A,x,y+hh*.3,z,hh*.34,hh*.4,leaf,8,wx0,wz0); cone(A,x+wx0*.7,y+hh*.55,z+wz0*.7,hh*.26,hh*.38,tone(leaf,1.08),8,wx1-wx0*.7,wz1-wz0*.7); };
     const gYat=(x,z)=>gT(x,z,0).p[1];
-    for(let kc=Math.floor((d-BK-2)/STEP);kc<=Math.floor((d+340)/STEP);kc++){
-      const dd=kc*STEP, s0=dd-d; if(s0<-BK||s0>340) continue;   // v204: BK = cuánto se ve hacia atrás (más con frontal y dron)
+    for(let kc=Math.floor((d-BK-2)/STEP);kc<=Math.floor((d+REB+340)/STEP);kc++){
+      const dd=kc*STEP, s0=dd-d; if(s0<-BK||s0>REB+340) continue;   // v204: BK = cuánto se ve hacia atrás (más con frontal y dron)
       { const ii=Math.max(0,Math.min(N-1,Math.round((dd-Ds)/G))); if(hayInf&&(IT[ii]>.2||IP[ii]>0)) continue; }
       const lm=landEn(LDm,dd,false), vl=landVia(lm.v,sc.asphalt), w=at(s0), hwi=Math.max(1.4,Math.min(5.5,landAncho(LDm,dd,HW)));
       for(const side of [-1,1]){
@@ -4236,14 +4276,14 @@ function mundo(S){
   };
   if(LDm){ landGL(); }
   if(S.scFn||(!LDm||dec==='yungas')&&dec!=='waves'&&dec!=='stands'){
-    for(let kc=Math.floor((d-BK)/14);kc<=Math.floor((d+330)/14);kc++)for(const sg of [-1,1]){
+    for(let kc=Math.floor((d-BK)/14);kc<=Math.floor((d+REB+330)/14);kc++)for(const sg of [-1,1]){ SWc=null;
       const T=sg<0?lT:rT; if(T==='water')continue;
       const dec=decAt(kc*14+7,kc*3.17+sg*.53); if(dec==='waves'||dec==='stands') continue;
       const cqC=S.scFn?S.scFn(kc*14+7+(hash(kc*1.91+sg)-.5)*2*MEZ):sc, conCasa=!!(cqC&&cqC.casas)&&hash(kc*4.13+sg*2.7)<.3&&hash((kc-1)*4.13+sg*2.7)>=.3;   // v199: casas dispersas (nunca dos en celdas seguidas del mismo lado)
       if(T!=='normal'&&!VEGW[dec]&&!conCasa) continue;                                                // v198: en la pared y el barranco de una cornisa, solo monte (yungas, bosque, pinar)
       if(LDm&&T==='normal'){ if(!VEGL[dec]&&!conCasa) continue; const lm=landEn(LDm,kc*14+7,false), sI=sg<0?0:1; if(lm.b[sI]||!(vegC(lm.c[sI])&&!landUrbano(landVia(lm.v,sc.asphalt),lm.c[sI])||lm.c[sI]===1&&subVerde(kc*14+7,sI))) continue; }   // v196: casas, agua, arena o roca de Rumbo mandan
       const h1=hash(kc*2+(sg>0?1:0)), h2=hash(kc*7.31+sg), h3=hash(kc*3.7+sg*5);
-      const s=kc*14+7-d; if(s<-BK+2||s>330)continue;
+      const s=kc*14+7-d; if(s<-BK+2||s>REB+330)continue;
       if(conCasa){ casaGL(s,sg,T,h1,h2,h3); continue; }
       const dens=(dec==='casas'||dec==='buildings')?.55:(dec==='estepa'?.25:dec==='yungas'?.97:dec==='lengas'?.93:.78); if(h1>dens)continue;
       const o=sg*(T==='wall'?HW+SH+9+h2*45:T==='valley'?HW+SH+6+h2*40:HW+SH+(dec==='yungas'?2.5:4)+h2*(dec==='casas'||dec==='buildings'?22:dec==='yungas'||dec==='lengas'?18:30)), w=at(s), x=w.x+w.rx*o, z=w.z+w.rz*o; let y=w.y, dk=dec;
@@ -4256,19 +4296,19 @@ function mundo(S){
         for(const [dl,df,rr] of P_){ const ww=at(s+df); if(!ww)continue; const px_=ww.x+ww.rx*(o+dl), pz_=ww.z+ww.rz*(o+dl);
           let py=ww.y; if(hayCO){ const q=gT(px_,pz_,0); if(q.agua)continue; py=q.p[1]+.05; } else if(enLadera) py=gY(px_,pz_)-.1;
           const hh=8+rr*11, lf=rr<.15?mix([.62,.36,.14],[.72,.24,.12],rr*6):mix([.17,.36,.15],[.27,.45,.18],rr), [a1,b1]=sway(px_,pz_,hh,.6), [a2,b2]=sway(px_,pz_,hh,1);
-          shTree(px_,pz_,hh); obox(A,[px_,py+hh*.3,pz_],[1,0,0],[0,1,0],[0,0,1],.42,hh*.6,.42,[.33,.27,.22]);
+          shTree(px_,pz_,hh); swOn(px_,py,pz_,hh); obox(A,[px_,py+hh*.3,pz_],[1,0,0],[0,1,0],[0,0,1],.42,hh*.6,.42,[.33,.27,.22]);
           const pisos=2+Math.floor(rr*7)%2;
           for(let k=0;k<pisos;k++){ const f=k/(pisos), yy=py+hh*(.45+.42*f), R=hh*(.3-.12*f)*(.85+.3*hash(kc+k+sg)), ox=(k?a2:a1)*(.5+f), oz=(k?b2:b1)*(.5+f), c=tone(lf,.92+.12*k);
-            cone(A,px_+ox,yy,pz_+oz,R,hh*.14,c,7); cone(A,px_+ox,yy,pz_+oz,R*.95,-hh*.07,tone(c,.72),7); } }
+            cone(A,px_+ox,yy,pz_+oz,R,hh*.14,c,7); cone(A,px_+ox,yy,pz_+oz,R*.95,-hh*.07,tone(c,.72),7); } swOff(); }
         continue; }
       if(dk==='pinar'){   /* v198: bosque de pinos y abetos de montaña (Pirineos, Alpes): coníferas altas y juntas, tres por celda */
         const P_=[[0,0,h3],[sg*(4+6*h2),5,hash(kc*9.7+sg)],[sg*(-2+4*h1),-4.5,hash(kc*5.3-sg)]];
         for(const [dl,df,rr] of P_){ const ww=at(s+df); if(!ww)continue; const px_=ww.x+ww.rx*(o+dl), pz_=ww.z+ww.rz*(o+dl);
           let py=ww.y; if(hayCO){ const q=gT(px_,pz_,0); if(q.agua)continue; py=q.p[1]+.05; } else if(enLadera) py=gY(px_,pz_)-.1;
           const hh=9+rr*13, r=hh*.21, lf=mix([.08,.24,.13],[.14,.33,.18],rr), [a1,b1]=sway(px_,pz_,hh,.5), [a2,b2]=sway(px_,pz_,hh,1);
-          shTree(px_,pz_,hh); obox(A,[px_,py+hh*.1,pz_],[1,0,0],[0,1,0],[0,0,1],.4,hh*.2,.4,[.28,.2,.14]);
+          shTree(px_,pz_,hh); swOn(px_,py,pz_,hh); obox(A,[px_,py+hh*.1,pz_],[1,0,0],[0,1,0],[0,0,1],.4,hh*.2,.4,[.28,.2,.14]);
           cone(A,px_,py+hh*.14,pz_,r*1.25,hh*.42,lf,7,a1*.5,b1*.5); cone(A,px_+a1*.4,py+hh*.38,pz_+b1*.4,r,hh*.38,tone(lf,1.06),7,a1*.5,b1*.5);
-          cone(A,px_+a1*.8,py+hh*.6,pz_+b1*.8,r*.7,hh*.4,tone(lf,1.12),7,a2-a1*.8,b2-b1*.8); }
+          cone(A,px_+a1*.8,py+hh*.6,pz_+b1*.8,r*.7,hh*.4,tone(lf,1.12),7,a2-a1*.8,b2-b1*.8); swOff(); }
         continue; }
       if(dk==='yungas'){   /* v194: Yungas (selva de montaña): árboles altos de copa ancha y achatada en dos pisos (tipa, cedro, laurel), helechos arborescentes y,
                               por debajo, sotobosque denso; verdes oscuros y húmedos. Cada celda pone dos o tres plantas. */
@@ -4283,10 +4323,10 @@ function mundo(S){
           if(rr<.5){   // sotobosque: matas y arbustos (a veces de a dos)
             const hb=1.4+rr*3.5; cone(A,px_,py,pz_,1.8+rr*2,hb,tone(lf,1.1),6); if(rr>.35)cone(A,px_+1.4,py,pz_-1,1.4+rr,hb*.7,tone(lf,.95),6); continue; }
           const hh=10+rr*14, R1=hh*(.22+.08*rr), [a1,b1]=sway(px_,pz_,hh,.6);
-          shTree(px_,pz_,hh*.9); obox(A,[px_,py+hh*.3,pz_],[1,0,0],[0,1,0],[0,0,1],.45,hh*.6,.45,rr>.8?[.55,.52,.46]:trunk);   // tipa: corteza clara
+          shTree(px_,pz_,hh*.9); swOn(px_,py,pz_,hh); obox(A,[px_,py+hh*.3,pz_],[1,0,0],[0,1,0],[0,0,1],.45,hh*.6,.45,rr>.8?[.55,.52,.46]:trunk);   // tipa: corteza clara
           const nb=3+Math.floor(rr*7)%3;                                                                                    // copa irregular: 3 a 5 bultos
           for(let b=0;b<nb;b++){ const an=b*2.4+rr*6, dr=R1*(b?.55:0), bx_=px_+a1+Math.cos(an)*dr, bz_=pz_+b1+Math.sin(an)*dr, by=py+hh*(.6+.12*((b*7+Math.floor(rr*10))%3)), rb=R1*(b?.6:.8);
-            const cb=tone(verdes[(b+Math.floor(rr*13))%4],.95+.1*(b%2)); cone(A,bx_,by,bz_,rb,hh*.15,cb,7); cone(A,bx_,by,bz_,rb*.94,-hh*.09,tone(cb,.7),7); }
+            const cb=tone(verdes[(b+Math.floor(rr*13))%4],.95+.1*(b%2)); cone(A,bx_,by,bz_,rb,hh*.15,cb,7); cone(A,bx_,by,bz_,rb*.94,-hh*.09,tone(cb,.7),7); } swOff();
         }
         { const pf=(dl,df)=>{ const ww=at(s+df); if(!ww)return null; const x_=ww.x+ww.rx*dl, z_=ww.z+ww.rz*dl; let y_=ww.y; if(hayCO){ const q=gT(x_,z_,0); if(q.agua)return null; y_=q.p[1]+.05; } else if(enLadera) y_=gY(x_,z_)-.1; return [x_,y_,z_]; };
           for(const df of [-3.5,3.5]){ const p_=pf(sg*(HW+SH+(T==='wall'?5:3)+2*hash(kc*1.7+df+sg)),df); if(p_){ const cv=tone(verdes[(((kc+(df>0?1:0))%4)+4)%4],1.05); cone(A,p_[0],p_[1],p_[2],2.4,1.2+.8*h2,cv,7); cone(A,p_[0]+.4,p_[1]+1,p_[2],1.5,1.3+h2,tone(cv,1.1),7); } }   // borde de matas junto a la banquina
@@ -4299,8 +4339,8 @@ function mundo(S){
         const hh=(dk==='estepa'?1.6:4.5)+h3*5.5, r=hh*.3;
         const trunk=[.30,.21,.14], leaf=dk==='nieve'?mix([.2,.4,.28],[.92,.95,.97],.55+h3*.3):(dk==='lengas'?mix([.20,.40,.16],[.78,.45,.14],h3<.25?.8:h3*.3):mix([.13,.36,.18],[.22,.5,.2],h3));
         if(dk==='estepa'){cone(A,x,y,z,r*1.4,hh,mix([.55,.5,.28],[.45,.45,.25],h3),6);continue;}
-        shTree(x,z,hh); obox(A,[x,y+hh*.12,z],[1,0,0],[0,1,0],[0,0,1],.35,hh*.25,.35,trunk);
-        { const [a1,b1]=sway(x,z,hh,.5), [a2,b2]=sway(x,z,hh,1); cone(A,x,y+hh*.18,z,r*1.15,hh*.55,leaf,7,a1,b1);cone(A,x+a1*.7,y+hh*.5,z+b1*.7,r*.85,hh*.5,tone(leaf,1.08),7,a2-a1*.7,b2-b1*.7); }
+        shTree(x,z,hh); swOn(x,y,z,hh); obox(A,[x,y+hh*.12,z],[1,0,0],[0,1,0],[0,0,1],.35,hh*.25,.35,trunk);
+        { const [a1,b1]=sway(x,z,hh,.5), [a2,b2]=sway(x,z,hh,1); cone(A,x,y+hh*.18,z,r*1.15,hh*.55,leaf,7,a1,b1);cone(A,x+a1*.7,y+hh*.5,z+b1*.7,r*.85,hh*.5,tone(leaf,1.08),7,a2-a1*.7,b2-b1*.7); swOff(); }
       }else if(dk==='casas'||dk==='buildings'){
         const hh=dk==='buildings'?7+h3*18:3.2+h3*2.6, ww=dk==='buildings'?8+h2*5:6+h2*3, fx=[Math.sin(w.b),0,Math.cos(w.b)], rr=[w.rx,0,w.rz];
         const pal=dk==='buildings'?[[.36,.4,.44],[.3,.33,.37]]:[[.85,.35,.3],[.9,.75,.35],[.35,.6,.75],[.88,.85,.78],[.45,.68,.45]];
@@ -4316,7 +4356,7 @@ function mundo(S){
   const cam={b:C.b};
   const camY=2.15, mc0=col(sc.mtnCol[0]), mc1=col(sc.mtnCol[1]);
   const farC=mix(mc0,skyB,.45), midC=mc0, nearC=mix(mc1,gcol,.35);
-  const DA=Math.PI/90, K0=Math.floor((cam.b-1.25)/DA), K1=Math.ceil((cam.b+1.25)/DA);                         // v188: columnas cada 2° en ángulos ABSOLUTOS (no se corren al girar)
+  const DA=Math.PI/90, K0=Math.floor((cam.b-Math.PI)/DA), K1=K0+180;                                             // v188: columnas cada 2° en ángulos ABSOLUTOS (no se corren al girar). v216: la vuelta entera
   const layer=(R,fn,k,snowFn)=>{
     for(let c=K0;c<K1;c++){
       const a0=c*DA, a1=(c+1)*DA, t0=fn(a0), t1=fn(a1);
@@ -4362,7 +4402,10 @@ function mundo(S){
   const cp=Math.cos(pitch), sp=Math.sin(pitch), cl=Math.cos(lean), sl2=Math.sin(lean);
   const F1=[f[0]*cp,sp,f[2]*cp], U1=[-f[0]*sp,cp,-f[2]*sp];
   const R2=[r[0]*cl-U1[0]*sl2,-U1[1]*sl2,r[2]*cl-U1[2]*sl2], U2=[U1[0]*cl+r[0]*sl2,U1[1]*cl,U1[2]*cl+r[2]*sl2], F2=F1;
-  const a1=o.crank||0, bal=.012*Math.sin(a1);
+  // v216: 🚴 más vivo (Hugo eligió la 2 del issue #1): de pie en las subidas fuertes y en los sprints (con la bici que se mece abajo), el cuerpo se balancea más
+  // con más vatios, la cabeza baja con el esfuerzo y con mucha velocidad va con las manos abajo en el manubrio. Cada ciclista cambia de pose de a poco (`pose`).
+  const a1=o.crank||0, PS=pose(o,pitch,vv), st=PS.st, ef=PS.ef, dr=PS.dr*(1-PS.st);
+  const balB=(.012+.07*st)*Math.sin(a1), balR=((.008+.03*ef)*(1-st)-.02*st)*Math.sin(a1); let bal=balB;
   const P3=(l,h,fw)=>{ l+=bal*h; return [ox+R2[0]*l+U2[0]*h+F2[0]*fw,oy+by+R2[1]*l+U2[1]*h+F2[1]*fw,oz+R2[2]*l+U2[2]*h+F2[2]*fw]; };
   const nrm=v=>{const m=Math.hypot(v[0],v[1],v[2])||1;return [v[0]/m,v[1]/m,v[2]/m];};
   const crs=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -4395,7 +4438,7 @@ function mundo(S){
   tube([0,.95,.42],[0,1.0,.5],.03,dark); bx(0,1.0,.5,.42,.03,.03,dark); for(const sg of [-1,1]){ bx(sg*.21,.95,.54,.04,.1,.04,dark); bx(sg*.21,1.0,.56,.05,.05,.1,[.15,.15,.17]); }
   // piernas: cadera fija, pie en el pedal (círculo de 17 cm alrededor del pedalier); la rodilla sale de resolver las dos barras (muslo 0,43 m, pantorrilla 0,42 m)
   for(const [sg,ph] of [[-1,0],[1,Math.PI]]){
-    const ph1=a1+ph, hip=[sg*.1,.98,-.13], foot=[sg*.115,.3-.175*Math.sin(ph1),.05+.175*Math.cos(ph1)];   // v208: menos seno = adelante → abajo → atrás → arriba (antes pedaleaba para atrás)
+    const ph1=a1+ph, hip=[sg*.1,.98+.05*st,-.13+.19*st], foot=[sg*.115,.3-.175*Math.sin(ph1),.05+.175*Math.cos(ph1)];   // v208: menos seno = adelante → abajo → atrás → arriba (antes pedaleaba para atrás)
     let dx=foot[2]-hip[2], dy=foot[1]-hip[1], dl=Math.hypot(dx,dy); const L1=.43, L2=.42; dl=Math.min(dl,L1+L2-.005);
     const u=[dx/Math.hypot(dx,dy),dy/Math.hypot(dx,dy)], aa=(L1*L1-L2*L2+dl*dl)/(2*dl), hh=Math.sqrt(Math.max(0,L1*L1-aa*aa));
     let nf=-u[1], nh=u[0]; if(nf<0){nf=-nf;nh=-nh;}
@@ -4405,23 +4448,50 @@ function mundo(S){
     bx(foot[0],foot[1]-.06,foot[2],.04,.02,.18,[.35,.35,.38]);                                                // pedal
   }
   // torso inclinado hacia adelante, bolsillos, cuello, cabeza y casco; brazos al manubrio
-  const hipC=[0,1.0,-.13], shC=[0,1.4,.27];
-  limb(hipC,shC,.37,.22,jer); bx(0,1.0,-.13,.34,.13,.22,[.1,.12,.16]);                                   // camiseta y short
-  for(const sg of [-1,1]) bx(sg*.1,1.17,-.07,.1,.1,.04,jer2); bx(0,1.2,-.06,.1,.1,.04,jer2);         // bolsillos de atrás
-  bx(0,1.5,.36,.12,.12,.12,skin);                                                                       // nuca
-  bx(0,1.56,.42,.2,.15,.28,helm); bx(0,1.5,.31,.15,.1,.2,[.88,.88,.92]); bx(0,1.55,.24,.1,.06,.12,helm);   // casco (con cola)
-  for(const sg of [-1,1]){ const sh_=[sg*.19,1.37,.3], el=[sg*.25,1.18,.4], hd=[sg*.2,1.02,.54]; limb(sh_,el,.09,.09,jer); limb(el,hd,.075,.075,skin); bx(sg*.19,1.02,.56,.07,.07,.07,[.1,.1,.12]); }
+  bal=balR;   // el cuerpo se balancea distinto que la bici (de pie, la bici va y viene abajo y el cuerpo casi no)
+  const hipC=[0,1.0+.05*st,-.13+.19*st], shC=[0,1.4+.1*st-.07*dr-.025*ef*(1-st),.27+.15*st+.05*dr];
+  limb(hipC,shC,.37,.22,jer); bx(0,hipC[1],hipC[2],.34,.13,.22,[.1,.12,.16]);                           // camiseta y short
+  const pk=[0,hipC[1]+(shC[1]-hipC[1])*.42,hipC[2]+(shC[2]-hipC[2])*.42-.105];
+  for(const sg of [-1,1]) bx(sg*.1,pk[1],pk[2],.1,.1,.04,jer2); bx(0,pk[1]+.03,pk[2]+.01,.1,.1,.04,jer2);   // bolsillos de atrás
+  const nk=[0,shC[1]+.1-.035*ef*(1-st)-.03*dr,shC[2]+.09+.02*dr];                                       // nuca: baja con el esfuerzo
+  bx(0,nk[1],nk[2],.12,.12,.12,skin);
+  bx(0,nk[1]+.06,nk[2]+.06,.2,.15,.28,helm); bx(0,nk[1],nk[2]-.05,.15,.1,.2,[.88,.88,.92]); bx(0,nk[1]+.05,nk[2]-.12,.1,.06,.12,helm);   // casco (con cola)
+  for(const sg of [-1,1]){ const sh_=[sg*.19,shC[1]-.03,shC[2]+.03], hd=[sg*.2,1.02-.12*dr+.02*st,.54-.02*dr+.03*st];   // manos: arriba, abajo en el manubrio o en las manetas de pie
+    const el=[sg*(.25-.03*st),(sh_[1]+hd[1])/2-.015-.04*dr,(sh_[2]+hd[2])/2-.02-.03*dr];
+    limb(sh_,el,.09,.09,jer); limb(el,hd,.075,.075,skin); bx(sg*.19,hd[1],hd[2]+.02,.07,.07,.07,[.1,.1,.12]); }
   }
   return P3; };
-  // los demás (fantasma, corredores de la Carrera Virtual): dentro de lo que cubre la grilla, de lejos a cerca
-  for(const q of (S.riders||[]).filter(q=>q.s>-(ATR-2)&&q.s<680).sort((a_,b_)=>b_.s-a_.s)) ciclista({s:q.s,lat:q.lat||0,jer:col(q.color||'#9fb0c0'),crank:q.crank||0,v:q.v,wd:(S.d||0)+q.s});
-  const P3=ciclista({s:0,lat:0,jer:S.jersey?col(S.jersey):[.18,.44,.62],crank,v:S.v,own:true});
-  const iC=Math.max(0,Math.min(N-1,Math.round((d-Ds)/G))); return {at,A,AW,M,R,Sh,sun:sunV,luzK:(S.luz?LZ.k:1)*(hayInf?(1-.65*IT[iC]):1),camB:C.b,cam:(()=>{
+  SWc=null;
+  const st_={A,AW,M,R,Sh};   // v216: lo que no cambia en el tramo (va a la placa de video una sola vez)
+  const frame=(S1)=>{ S=S1; d=S1.d; crank=S1.crank; SWc=null; A=[]; Sh=[];
+  // los demás (fantasma, corredores de la Carrera Virtual y de la sala): dentro de lo que cubre la grilla, de lejos a cerca
+  (S.riders||[]).filter(q=>q.s>-(ATR-2)&&q.s<680).sort((a_,b_)=>b_.s-a_.s).forEach((q,i)=>ciclista({s:q.s,lat:q.lat||0,jer:col(q.color||'#9fb0c0'),crank:q.crank||0,v:q.v!=null?q.v:S.v,wd:(S.d||0)+q.s,w:q.w,ftp:S.ftp,key:'r'+(q.id||q.color||i)}));
+  const P3=ciclista({s:0,lat:0,jer:S.jersey?col(S.jersey):[.18,.44,.62],crank,v:S.v,own:true,w:S.w,ftp:S.ftp,key:'yo'});
+  const W1=S.wx&&S.wx.W||null, TW1=S.wx?S.wx.t:0, wet1=!!(W1&&W1.lluvia>0), gris1=W1?Math.min(.62,(W1.nubes||0)/100*.42+(wet1?.18+Math.min(.15,W1.lluvia*.03):0)):0, sc1=S.sc||sc;
+  const skyB1=mix(col(sc1.sky[1]),[.5,.54,.58],gris1*.8), wD1=W1?(W1.dir+180)*Math.PI/180:0;
+  const iC=Math.max(0,Math.min(N-1,Math.round((d-Ds)/G))); return {at,A,Sh,st:st_,wind:[Math.sin(wD1),Math.cos(wD1),TW1],sun:sunV,luzK:(S.luz?S.luz.k:1)*(hayInf?(1-.65*IT[iC]):1),camB:atD(d).b,cam:(()=>{
     if(S.camMode===1){ const e0=at(-15), w=at(26); return {eye:[e0.x,e0.y+13,e0.z],tgt:[w.x,w.y,w.z],fov:55}; }          // v202: alta (como un dron, de atrás y de arriba)
     if(S.camMode===3){ const e0=at(6.5), w=at(0); return {eye:[e0.x,e0.y+1.7,e0.z],tgt:[w.x,w.y+.85,w.z],fov:55}; }        // v204: frontal (de frente, mirándote)
     if(S.camMode===4) return camDron(S,at,gHc);                                                                                  // v204: dron (tomas que se encadenan, como Kayak)
     if(S.camMode===2){ const e=P3(0,1.62,.36), w=at(22); return {eye:e,tgt:[w.x,w.y+1.25,w.z],fov:68}; }                   // v202: primera persona (a la altura de los ojos)
-    const e0=at(-4.6),w=at(16),w2=at(34),gr=(w2.y-e0.y)/38.6, ey=e0.y+2.15; return {eye:[e0.x,ey,e0.z],tgt:[w.x,ey+20.6*gr*.85-.5,w.z]};})(),fog:skyB,skyA,skyB,fogK:(sc.bruma||1)*(W?1+(wet?1.6+Math.min(2,W.lluvia*.5):0)+(W.nubes||0)/100*.35:1),W,TW};
+    const e0=at(-4.6),w=at(16),w2=at(34),gr=(w2.y-e0.y)/38.6, ey=e0.y+2.15; return {eye:[e0.x,ey,e0.z],tgt:[w.x,ey+20.6*gr*.85-.5,w.z]};})(),fog:skyB1,skyA:col(sc1.sky[0]),skyB:skyB1,fogK:(sc1.bruma||1)*(W1?1+(wet1?1.6+Math.min(2,W1.lluvia*.5):0)+(W1.nubes||0)/100*.35:1),W:W1,TW:TW1};
+  };
+  return {DA:DAn,REB,st:st_,frame};
+}
+// v216: pose de cada ciclista, que cambia de a poco: st = de pie (0-1), ef = esfuerzo (0-1), dr = manos abajo (0-1)
+const POSE=new Map();
+function pose(o,pitch,vv){
+  const key=o.key||'x', now=performance.now(); let p=POSE.get(key);
+  if(!p||now<p.t||now-p.t>3000){ p={st:0,ef:.3,dr:0,sTg:0,t:now}; POSE.set(key,p); while(POSE.size>40) POSE.delete(POSE.keys().next().value); }
+  const dt=Math.min(.25,(now-p.t)/1000); p.t=now;
+  const gr=Math.tan(pitch)/EXAG, rel=(o.w!=null&&o.ftp>0)?o.w/o.ftp:null;   // pendiente real (la dibujada va ×EXAG) y vatios respecto del FTP
+  const ef=rel!=null?Math.max(0,Math.min(1,(rel-.5)/.75)):Math.max(0,Math.min(1,.25+gr*7));
+  // de pie: sprint (mucho más que el FTP) o subida fuerte apretando; con margen, para que no se pare y se siente a cada rato
+  if(p.sTg){ if(rel!=null?(rel<1.15&&!(gr>.055&&rel>.75)):gr<.07) p.sTg=0; }
+  else if(rel!=null?(rel>1.4||(gr>.07&&rel>.85)):gr>.09) p.sTg=1;
+  const drT=vv>11.5&&!p.sTg?1:0, k=tau=>1-Math.exp(-dt/tau);
+  p.st+=(p.sTg-p.st)*k(.45); p.ef+=(ef-p.ef)*k(1.2); p.dr+=(drT-p.dr)*k(.8);
+  return p;
 }
 function draw(ctx,w,h,S){
   if(failed)return false;
@@ -4429,18 +4499,22 @@ function draw(ctx,w,h,S){
     if(!gl)init(); if(lost)return false;
     const dpr=Math.min(window.devicePixelRatio||1,2), W=Math.max(2,Math.round(w*dpr*q)), H=Math.max(2,Math.round(h*dpr*q));
     if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
-    const tb0=performance.now(), m=mundo(S), e=m.cam.eye, g=m.cam.tgt; msB=msB*.9+(performance.now()-tb0)*.1;   // el mundo está en (este, arriba, norte): se espeja x para que la derecha quede a la derecha
+    const tb0=performance.now(), m=mundo(S), e=m.cam.eye, g=m.cam.tgt; msB=msB*.9+(performance.now()-tb0)*.1;
+    const st=m.st;
+    if(!st.gpu){ st.gpu={}; for(const k of ['M','A','AW','R','Sh']){ const B=st[k]; if(!B||!B.length){ st.gpu[k]=null; continue; }   // v216: una sola vez por tramo
+        const b=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(B),gl.STATIC_DRAW); st.gpu[k]={b,n:B.length/NV}; st[k]=null; } }   // el mundo está en (este, arriba, norte): se espeja x para que la derecha quede a la derecha
     const VP=mul(mul(persp((m.cam.fov||52)*Math.PI/180,W/H,.3,9000),look([-e[0],e[1],e[2]],[-g[0],g[1],g[2]],[0,1,0])),new Float32Array([-1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
     gl.viewport(0,0,W,H);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.useProgram(prog);
-    gl.uniform3fv(U.uSun,m.sun);gl.uniform1f(U.uL,m.luzK);gl.uniform1f(U.uAl,1);
+    gl.uniform3fv(U.uSun,m.sun);gl.uniform1f(U.uL,m.luzK);gl.uniform1f(U.uAl,1);gl.uniform3fv(U.uWind,m.wind);
     // cielo en 2D (degradé hasta la altura del horizonte aproximada) y encima el 3D
     const sg=ctx.createLinearGradient(0,0,0,h*.62);sg.addColorStop(0,S.sc.sky[0]);sg.addColorStop(1,S.sc.sky[1]);ctx.fillStyle=sg;ctx.fillRect(0,0,w,h);
     if(typeof luzSol==='function'&&S.luz&&S.luz.k>.3){ const sv=LUZ.k; LUZ.k=S.luz.k; try{luzSol(ctx,w,h*.46,m.camB,h*1.03);}catch(_){} LUZ.k=sv; }
     if(m.W&&typeof wxCielo==='function'){ try{ wxCielo(ctx,w,h*.6,m.W,m.camB,m.TW,h*1.03); }catch(_){} }
-    flush(m.M,VP,m.fog,.00012*m.fogK);flush(m.A,VP,m.fog,.00085*m.fogK);if(m.AW&&m.AW.length)flush(m.AW,VP,m.fog,.00028*m.fogK);
-    gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-2,-60);flush(m.R,VP,m.fog,.00085*m.fogK);
-    if(m.Sh.length&&m.luzK>.1){gl.polygonOffset(-5,-150);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.depthMask(false);gl.uniform1f(U.uAl,.34*m.luzK);flush(m.Sh,VP,m.fog,.00085*m.fogK);gl.depthMask(true);gl.disable(gl.BLEND);gl.uniform1f(U.uAl,1);}
+    const G_=st.gpu, me=m.at(0), VPM=mul(VP,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,me.x,me.y,me.z,1]));   // v216: los cerros van con vos (están armados alrededor del comienzo del tramo)
+    flushG(G_.M,VPM,m.fog,.00012*m.fogK);flushG(G_.A,VP,m.fog,.00085*m.fogK);flush(m.A,VP,m.fog,.00085*m.fogK);flushG(G_.AW,VP,m.fog,.00028*m.fogK);
+    gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-2,-60);flushG(G_.R,VP,m.fog,.00085*m.fogK);
+    if((G_.Sh||m.Sh.length)&&m.luzK>.1){gl.polygonOffset(-5,-150);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.depthMask(false);gl.uniform1f(U.uAl,.34*m.luzK);flushG(G_.Sh,VP,m.fog,.00085*m.fogK);flush(m.Sh,VP,m.fog,.00085*m.fogK);gl.depthMask(true);gl.disable(gl.BLEND);gl.uniform1f(U.uAl,1);}
     gl.disable(gl.POLYGON_OFFSET_FILL);
     ctx.drawImage(cv,0,0,w,h);
     // v204: dónde quedó cada corredor en la pantalla (para que la app dibuje su rótulo encima); null si quedó detrás de la cámara o fuera
@@ -4450,7 +4524,7 @@ function draw(ctx,w,h,S){
     return true;
   }catch(e){failed=e.message||String(e);note('falló: '+failed);return false;}
 }
-return {draw, proj:()=>lastProj, ok:()=>!failed&&!lost, diag:()=>'Vista 3D del camino (WebGL): '+(failed?'DESACTIVADA — '+failed:(lost?'contexto perdido':(gl?'activa':'sin usar todavía')))+(msB?' · armar el mundo: '+msB.toFixed(1)+' ms/cuadro':'')+(msgs.length?' · '+msgs.join(' | '):''), reset:()=>{failed='';}};
+return {draw, proj:()=>lastProj, ok:()=>!failed&&!lost, diag:()=>'Vista 3D del camino (WebGL): '+(failed?'DESACTIVADA — '+failed:(lost?'contexto perdido':(gl?'activa':'sin usar todavía')))+(msB?' · por cuadro: '+msB.toFixed(1)+' ms':'')+(nR?' · paisaje armado '+nR+' veces (cada '+REB+' m), el último en '+msR.toFixed(0)+' ms':'')+(msgs.length?' · '+msgs.join(' | '):''), reset:()=>{failed='';}, invalidar:()=>{VER++;}};
 })();
 const VELO_GEOM={N:100, NEAR:0.8, GROW:0.012, wRoad:4.2};
 let veloDrawErrLogged=false;
@@ -6339,8 +6413,8 @@ function drawRepRoad(st){
   if(repRouteName&&glRutaOn()&&!glRepFalla){
     const sc=sceneAt(repRouteName,camD), ex=glRutaExtra(repRouteName,sc), tot=replayRoute.dist[replayRoute.dist.length-1];
     const others=st.filter(x=>x.r!==camRacer&&x.d-camD>=-glCamAtrasM());
-    const riders=others.map(x=>({s:x.d-camD,lat:1.1*laneSignFor(x.r),color:x.r.color,crank:x.r.crank}));
-    if(GLR.draw(ctx,w,h,{key:"r|"+repRouteName+"|"+tot,d:camD,bFn:d=>bearingRoute(replayRoute,d),eFn:d=>eleRoute(replayRoute,d),sc:sceneSuave(repRouteName,camD,sc),scFn:dd=>sceneAt(repRouteName,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:camRacer.crank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,luz:ex.luz,riders,jersey:camRacer.color})){
+    const riders=others.map(x=>({s:x.d-camD,lat:1.1*laneSignFor(x.r),color:x.r.color,crank:x.r.crank,w:x.p}));
+    if(GLR.draw(ctx,w,h,{key:"r|"+repRouteName+"|"+tot,d:camD,w:cam.p,ftp:ftpVal(),bFn:d=>bearingRoute(replayRoute,d),eFn:d=>eleRoute(replayRoute,d),sc:sceneSuave(repRouteName,camD,sc),scFn:dd=>sceneAt(repRouteName,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:camRacer.crank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,luz:ex.luz,riders,jersey:camRacer.color})){
       const pr=GLR.proj(); glMarcas(ctx,others.map((x,i)=>{ const p=pr[i]; if(!p) return null; const g=Math.round(x.d-camD); return {x:p.x,y:p.y,color:x.r.color,txt:(g>=0?"+":"")+g+" m",gap:g}; }));   // v206
       return; }
     if(!GLR.ok()) glRepFalla=true;
@@ -7900,7 +7974,7 @@ function salaOtros(){ const out=[], now=performance.now();
 function salaAdelante(){ let best=null; for(const o of salaOtros()){ if(o.fin||o.sinSenal) continue; const g=o.d-distanceM; if(g>0&&(best==null||g<best)) best=g; } return best; }
 // los demás, para la vista 3D: distancia relativa, carril y pedaleo según su cadencia
 function salaRiders(dNow,dt){ const L=[1.1,-1.1,2.1,-2.1,.4,-.4,2.8,-2.8,1.6], out=[];
-  salaOtros().forEach((o,i)=>{ o.q.crank=(o.q.crank||0)+(o.sinSenal||o.q.s?0:2*Math.PI*(o.c||0)/60*dt); out.push({s:o.d-dNow,lat:L[i%L.length],color:o.color,crank:o.q.crank,nombre:o.nombre}); });
+  salaOtros().forEach((o,i)=>{ o.q.crank=(o.q.crank||0)+(o.sinSenal||o.q.s?0:2*Math.PI*(o.c||0)/60*dt); out.push({s:o.d-dNow,lat:L[i%L.length],color:o.color,crank:o.q.crank,nombre:o.nombre,w:o.w,v:o.v,id:o.id}); });
   return out; }
 function salaHud(){ const e=$("salaHud"); if(!e) return;
   const on=salaEnCarrera(); e.classList.toggle("hidden",!on); if(!on) return;
