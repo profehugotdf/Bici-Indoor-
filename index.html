@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bici Indoor · v215</title>
+<title>Bici Indoor · v216</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#273040;
@@ -121,7 +121,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Bici Indoor · v215</h1>
+  <h1>Bici Indoor · v216</h1>
   <p class="sub">Rodillo FE-C + recorrido o modo libre. Corré contra tu fantasma.</p>
   <!-- v213: aviso cuando la app se abrió adentro de WhatsApp (u otra app): ahí no hay Bluetooth ni USB -->
   <div id="appAjena" class="card hidden" style="border-color:#f0883e">
@@ -855,6 +855,9 @@ function bigPersist(k,v){
     tx.onerror=tx.onabort=()=>{ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+((tx.error&&tx.error.message)||"error"),"#f85149"); } };
   }catch(e){ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+e.message,"#f85149"); } }
 }
+// v216: 🛰️ SUELO REAL en la vista 3D de rutas (Hugo, 24-dic: "¿cómo podrías mejorar la generación de escenarios?" y eligió empezar por el suelo de Bici).
+//   Antes cada pedazo de terreno era de un color liso. Ahora lleva la foto satelital apoyada en el relieve y, cerca, grano de pasto, tierra y asfalto;
+//   las plantas también tienen textura. Botón "Suelo: nuevo / antes" al lado de las cámaras para comparar (`bici_gl_suelo`). Si la imagen se traba baja la resolución sola.
 // v215: 🚲 rodillos que por Bluetooth no tienen FTMS (Hugo, 16-dic: el BKOOL Smart Pro del hermano se conecta al iPhone, y en Zwift por
 //   Bluetooth aparece como "Fuente de potencia" pero "Resistencia: Buscar"). Antes la app solo listaba rodillos FTMS, así que ese no aparecía.
 //   Ahora también se conecta por Cycling Power (y por nombre BKOOL): potencia y cadencia, sin manejar la resistencia, y lo avisa.
@@ -1908,7 +1911,10 @@ function glCamFila(id){ const el=$(id); if(!el) return; el.innerHTML="";
   el.style.flexWrap="wrap";
   GL_CAM_ORDEN.forEach(k=>{ const [ic,tx]=GL_CAMS[k], b=document.createElement("button"); b.type="button"; b.className="glCamBtn"; b.dataset.k=k; b.textContent=ic+" "+tx;
     b.style.cssText="flex:1 1 30%;min-height:40px;padding:6px 4px;font-size:13px"; b.onclick=()=>glCamPoner(k); el.appendChild(b); });
+  { const b=document.createElement("button"); b.type="button"; b.className="glSueloBtn"; b.style.cssText="flex:1 1 30%;min-height:40px;padding:6px 4px;font-size:13px";   // v216: comparar el suelo nuevo con el de antes
+    b.onclick=()=>{ try{ localStorage.setItem(SUELO_KEY,sueloOn()?"0":"1"); }catch(e){ msg("No pude guardar el ajuste: "+e.message); } glSueloBtns(); glCamPoner(glCamVal); }; el.appendChild(b); glSueloBtns(); }
   glCamPoner(glCamVal); }
+function glSueloBtns(){ document.querySelectorAll(".glSueloBtn").forEach(b=>{ b.textContent=sueloOn()?"🛰️ Suelo: nuevo":"🎨 Suelo: antes"; }); }
 function glRutaOn(){ try{ return localStorage.getItem(GL_RUTA_KEY)!=="0"; }catch(e){ return true; } }
 let scenePrevRAF=null, scenePrevLast=0, scenePrevPlaying=false, scenePrevCrank=0, scenePrevFrame=0;
 const SCENE_PREV_SPEED=25/3.6;
@@ -1982,10 +1988,16 @@ function marFn(name){ if(!name) return null; let M=MAR.rutas[name];
   return d=>{ const k=Math.max(0,Math.min(M.n-1,d/MAR.SP)), i0=Math.floor(k), i1=Math.min(M.n-1,i0+1), t=k-i0, o=[0,0];
     for(let si=0;si<2;si++){ const a=M.r[i0*2+si], b=M.r[i1*2+si]; o[si]=a>0&&b>0?a+(b-a)*t:(t<.5?a:b); } return o; }; }
 function marDiag(name){ const M=MAR.rutas[name]; return M?"🌊 "+M.estado:""; }
+// v216: 🛰️ suelo real (foto satelital y texturas): posición (lat/lon) de cada metro de la ruta, para saber qué parte de la foto va en cada lugar
+const SUELO_KEY="bici_gl_suelo";
+function sueloOn(){ try{ return localStorage.getItem(SUELO_KEY)!=="0"; }catch(e){ return true; } }
+function geoFn(name){   // sin leer el GPX en cada cuadro: solo lo que ya está cargado
+  const g=name===fname&&points.length>1?{pts:points,dist}:name===sceneEditRoute&&sceneRouteGeo?sceneRouteGeo:name===repRouteName&&replayRoute?replayRoute:null;
+  if(!g||!g.pts||g.pts.length<2||!isFinite(g.pts[0].lat)) return null; return {total:g.dist[g.dist.length-1],pos:d=>posAtDistance(g,d)}; }
 function glRutaExtra(name,sc){ const rx=routeExtra(name), land=realLandOn(); let LD=null;
   const Wv=(wxActivo()&&name===fname&&state!=="idle")?WX:null; luzCuadro(0,400,Wv); const luz={az:LUZ.az,k:sc.decor==="stands"&&parseInt(sc.sky[0].slice(1,3),16)<60?LUZ.k*0.2:LUZ.k};
   if(land){ const LB=landDeRuta(name,rx&&rx.land); if(LB) LD=Object.assign({},LB,{map:dd=>mirrorD(name,dd)}); }
-  return {estilo:casaEstilo(name), luz, wx:Wv?{W:Wv,t:performance.now()/1000}:null, land:LD, gs:land&&rx&&rx.ground?(dd=>groundSides(rx,Math.max(0,dd),sc)):null, hz:land&&rx&&rx.hz?rx.hz:null, infra:rx&&rx.infra&&rx.infra.length?(dd=>infraEn(name,Math.max(0,dd))):null, lin:rx&&rx.lin&&rx.lin.length?((a,b)=>linEn(name,a,b)):null, cost:land&&rx&&rx.cost?(dd=>costEn(name,Math.max(0,dd))):null, mar:land?marFn(name):null}; }   // v209: + mar lejano
+  return {estilo:casaEstilo(name), luz, wx:Wv?{W:Wv,t:performance.now()/1000}:null, land:LD, gs:land&&rx&&rx.ground?(dd=>groundSides(rx,Math.max(0,dd),sc)):null, hz:land&&rx&&rx.hz?rx.hz:null, infra:rx&&rx.infra&&rx.infra.length?(dd=>infraEn(name,Math.max(0,dd))):null, lin:rx&&rx.lin&&rx.lin.length?((a,b)=>linEn(name,a,b)):null, cost:land&&rx&&rx.cost?(dd=>costEn(name,Math.max(0,dd))):null, mar:land?marFn(name):null, geo:land&&sueloOn()?geoFn(name):null}; }   // v209: + mar lejano
 function drawScenePreview(){
   const cv=$("scenePrev"); if(!cv||!sceneRouteGeo) return;
   const r=fit(cv); if(!r||r.w<10) return; const {ctx,w,h}=r;
@@ -1996,7 +2008,7 @@ function drawScenePreview(){
     let glOk=false;
     if(glRutaOn()){ const ex=glRutaExtra(sceneEditRoute,sc);
       glOk=GLR.draw(ctx,w,h,{key:sceneEditRoute+"|"+(sceneRouteGeo._glk||(sceneRouteGeo._glk=Math.random().toString(36).slice(2))),d,bFn:dd=>bearingRoute(sceneRouteGeo,dd),eFn:dd=>sceneEleAt(dd),sc:sceneSuave(sceneEditRoute,d,sc),scFn:dd=>sceneAt(sceneEditRoute,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:scenePrevCrank,
-        gs:ex.gs, hz:ex.hz, land:ex.land, infra:ex.infra, lin:ex.lin, cost:ex.cost, mar:ex.mar, luz:ex.luz, wx:ex.wx, v:6});
+        gs:ex.gs, hz:ex.hz, land:ex.land, infra:ex.infra, lin:ex.lin, cost:ex.cost, mar:ex.mar,geo:ex.geo, luz:ex.luz, wx:ex.wx, v:6});
       if($("sceneGlInfo")) $("sceneGlInfo").textContent=glOk?"":(GLR.ok()?"":"WebGL no disponible acá: se ve la vista de siempre. "+GLR.diag()); }
     if(!glOk){
       roadBands(ctx,w,h,d,dd=>bearingRoute(sceneRouteGeo,dd),dd=>sceneEleAt(dd),sceneEditRoute);
@@ -3776,7 +3788,7 @@ function drawRoad(){
       // v210: los de la sala en vivo
       const tN=performance.now(), dtS=SALA.tDraw?Math.min(.2,(tN-SALA.tDraw)/1000):0; SALA.tDraw=tN;
       const salaR=salaEnCarrera()?salaRiders(dNow,dtS).filter(r=>r.s>=-glCamAtrasM()):[], nG=riders.length; riders.push(...salaR);
-      if(GLR.draw(ctx,w,h,{key:"v|"+fname+"|"+total,d:dNow,bFn:bearingAt,eFn:eleAt,sc:sceneSuave(fname,dNow,sc),scFn:dd=>sceneAt(fname,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:roadCrank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,luz:ex.luz,wx:ex.wx,v:v,riders})){
+      if(GLR.draw(ctx,w,h,{key:"v|"+fname+"|"+total,d:dNow,bFn:bearingAt,eFn:eleAt,sc:sceneSuave(fname,dNow,sc),scFn:dd=>sceneAt(fname,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:roadCrank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,geo:ex.geo,luz:ex.luz,wx:ex.wx,v:v,riders})){
         if(ghost){ const gap=Math.round(dNow-gNow), ahead=gap>=0;
           if(nG){ const p=GLR.proj()[0]; if(p) glMarcas(ctx,[{x:p.x,y:p.y,color:"#9fb0c0",gap}]); }   // v206: solo el puntito (la distancia va arriba)
           const lbl=(ahead?"+":"−")+Math.abs(gap)+" m "+(ahead?"adelante":"atrás");
@@ -3829,6 +3841,88 @@ const VS='attribute vec3 aPos;attribute vec3 aNor;attribute vec3 aCol;uniform ma
  'void main(){vec4 p=uVP*vec4(aPos,1.0);gl_Position=p;vD=p.w;vec3 n=normalize(aNor);float d=max(dot(n,uSun),0.0);float up=0.5+0.5*n.y;float lit=0.46+0.14*up+0.52*d;float l=min(1.0,mix(0.80+0.08*up,lit,uL));vC=aCol*l;}';
 const FS='precision mediump float;varying vec3 vC;varying float vD;uniform vec3 uFog;uniform float uK;uniform float uAl;'+
  'void main(){float f=1.0-exp(-vD*uK);gl_FragColor=vec4(mix(vC,uFog,clamp(f,0.0,0.96)),uAl);}';
+/* v216: 🛰️ SUELO REAL. El terreno lleva la foto satelital apoyada (dos texturas de 8×8 teselas que se van corriendo con vos: z17 cerca y z14 lejos;
+   cada tesela va siempre al mismo casillero = resto de dividir por 8, así solo se suben las nuevas) y, cerca de la cámara, donde la foto se ve borrosa,
+   grano de pasto, tierra y asfalto (textura de ruido hecha acá, anclada al mundo) teñido con el color de la foto. Sin foto queda el color de antes, con grano.
+   El punto de la foto de cada vértice sale de la posición real (lat/lon) de la muestra del camino más cercana: el mundo 3D se integra con el rumbo y se corre un poco. */
+const SU_VS='attribute vec3 aPos;attribute vec3 aNor;attribute vec3 aCol;attribute vec3 aGeo;uniform mat4 uVP;uniform vec3 uSun;uniform float uL;uniform vec3 uO;'+
+ 'varying vec3 vC;varying float vD;varying vec3 vP;varying vec3 vG;varying float vL;'+
+ 'void main(){vec4 p=uVP*vec4(aPos,1.0);gl_Position=p;vD=p.w;vec3 n=normalize(aNor);float d=max(dot(n,uSun),0.0);float up=0.5+0.5*n.y;float lit=0.46+0.14*up+0.52*d;vL=min(1.0,mix(0.80+0.08*up,lit,uL));vC=aCol;vP=aPos+uO;vG=aGeo;}';
+const SU_FS='#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n'+
+ 'varying vec3 vC;varying float vD;varying vec3 vP;varying vec3 vG;varying float vL;uniform vec3 uFog;uniform float uK;uniform float uAl;uniform float uM;uniform vec4 uGc;uniform sampler2D uTn;uniform sampler2D uTf;uniform sampler2D uTr;'+
+ 'float vent(vec2 a){float m=max(abs(a.x),abs(a.y));return 1.0-smoothstep(2.6,3.4,m);}'+
+ 'void main(){vec3 c=vC;float cerca=1.0-smoothstep(14.0,75.0,vD);'+
+ 'if(uM>0.5&&uM<2.5){vec4 r1=texture2D(uTr,vP.xz*0.5),r2=texture2D(uTr,vP.zx*0.125),r3=texture2D(uTr,vP.xz*0.015625);'+
+  'if(uM<1.5){'+                                                                                            // terreno
+   'vec2 g=vG.xy,gf=g*0.125;vec4 n=texture2D(uTn,gf),f=texture2D(uTf,gf*0.125),b=texture2D(uTn,gf,3.0);'+
+   'float an=n.a*vent(g-uGc.xy),af=f.a*vent(gf-uGc.zw);vec3 cn=n.rgb/max(n.a,0.01),cf=f.rgb/max(f.a,0.01),cb=b.rgb/max(b.a,0.01);'+
+   'vec3 foto=mix(cn,mix(cn,cb,0.75),cerca);foto=mix(cf,foto,an);float a=max(an,af)*vG.z;foto=min(foto*1.16+0.015,1.0);'+
+   'c=mix(c*(0.9+0.2*r3.g),foto,a);'+
+   'float ver=clamp((c.g-max(c.r,c.b)*0.97)*9.0+0.25,0.0,1.0);'+
+   'float gr=mix(0.60+0.52*r1.r+0.28*r2.g,0.38+0.95*r1.b+0.46*r2.g,ver);c*=mix(1.0,gr,0.25+0.75*cerca);c=mix(c,c*vec3(1.10,1.04,0.80),(r2.r-0.35)*0.5*cerca*ver);'+
+  '}else{float gris=1.0-clamp((max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)))*7.0,0.0,1.0);float osc=1.0-smoothstep(0.45,0.7,c.g);'+   // calzada, banquina, vereda
+   'float fino=0.80+0.40*r1.r,man=0.90+0.20*r2.g,gri=1.0-0.30*r2.a*osc*gris;c*=mix(1.0,fino,0.35+0.65*cerca)*man*mix(1.0,gri,cerca);c*=0.95+0.10*r3.g;}'+
+ '}else if(uM<0.5){float ver=clamp((c.g-max(c.r,c.b))*12.0,0.0,1.0);vec4 r=texture2D(uTr,vec2(vP.x+vP.y*0.7,vP.z-vP.y*0.9)*0.25);c*=mix(0.95+0.10*r.r,0.52+0.60*r.b+0.36*r.g,ver);}'+   // plantas y casas
+ 'c*=vL;float f=1.0-exp(-vD*uK);gl_FragColor=vec4(mix(c,uFog,clamp(f,0.0,0.96)),uAl);}';
+const SU={p:null,U:{},g:null,Z:17,N:8,capas:null,cola:[],pend:0,ok:0,fallas:0,ruido:null,ext:null,lento:0,tF:0,nF:0};
+const SU_VACIA=new Uint8Array(256*256*4);
+function suRuido(){ // 256×256 que se repite sin costura. r: grano fino · g: manchas · b: hebras de pasto · a: grietas
+  const n=256, o=new Uint8Array(n*n*4), H=(x,y,k)=>hash(x*1.31+y*57.7+k*113.3), sm=t=>t*t*(3-2*t);
+  const val=(x,y,c,k)=>{ const fx=x/n*c, fy=y/n*c, ix=Math.floor(fx), iy=Math.floor(fy), u=sm(fx-ix), v=sm(fy-iy), q=(a,b)=>H(((a%c)+c)%c,((b%c)+c)%c,k);
+    return (q(ix,iy)*(1-u)+q(ix+1,iy)*u)*(1-v)+(q(ix,iy+1)*(1-u)+q(ix+1,iy+1)*u)*v; };
+  const heb=new Float32Array(n*n); let sem=1; const az=()=>hash(sem++*3.77+.3);
+  for(let i=0;i<2600;i++){ let x=az()*n, y=az()*n; const a=(az()-.5)*1.5, l=9+az()*17, br=.35+.65*az(); for(let j=0;j<l;j++){ const q=((Math.floor(y)%n+n)%n)*n+((Math.floor(x)%n+n)%n); heb[q]=Math.max(heb[q],br*(.4+.6*j/l)); x+=Math.sin(a); y+=Math.cos(a); } }
+  const gri=new Float32Array(n*n); for(let i=0;i<9;i++){ let x=az()*n, y=az()*n, a=az()*6.28; for(let j=0;j<90;j++){ const q=((Math.floor(y)%n+n)%n)*n+((Math.floor(x)%n+n)%n); gri[q]=1; a+=(az()-.5)*.9; x+=Math.cos(a); y+=Math.sin(a); } }
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){ const q=y*n+x, k=q*4; const g=val(x,y,5,1)*.45+val(x,y,13,2)*.3+val(x,y,37,3)*.25;
+    o[k]=255*Math.min(1,.55*H(x,y,4)+.45*val(x,y,80,5)); o[k+1]=255*Math.max(0,Math.min(1,(g-.5)*1.7+.5)); o[k+2]=255*Math.min(1,.18+.2*H(x,y,6)+heb[q]*.75); o[k+3]=255*gri[q]; }
+  return o; }
+function suTex(n,d,mip){ const t=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,n,n,0,gl.RGBA,gl.UNSIGNED_BYTE,d);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  if(SU.ext) gl.texParameterf(gl.TEXTURE_2D,SU.ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(SU.ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)||1)); gl.generateMipmap(gl.TEXTURE_2D); return t; }
+function suInit(){
+  const pr=gl.createProgram(); gl.attachShader(pr,sh(gl.VERTEX_SHADER,SU_VS)); gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,SU_FS));
+  ['aPos','aNor','aCol','aGeo'].forEach((a,i)=>gl.bindAttribLocation(pr,i,a)); gl.linkProgram(pr);
+  if(!gl.getProgramParameter(pr,gl.LINK_STATUS)) throw new Error('link suelo: '+gl.getProgramInfoLog(pr));
+  for(const n of ['uVP','uSun','uFog','uK','uL','uAl','uM','uO','uGc','uTn','uTf','uTr']) SU.U[n]=gl.getUniformLocation(pr,n);
+  SU.ext=gl.getExtension('EXT_texture_filter_anisotropic'); SU.ruido=suTex(256,suRuido()); SU.g=gl.createBuffer();
+  SU.capas=[SU.Z,SU.Z-3].map(z=>({z,t:suTex(256*SU.N,null),en:new Array(SU.N*SU.N).fill(''),sucia:false,tM:0}));
+  SU.cola=[]; SU.p=pr; }
+function suBajar(z,x,y){ return new Promise((res,no)=>{ const im=new Image();
+  const red=()=>{ if(!navigator.onLine) return no(new Error('sin conexión')); im.crossOrigin='anonymous'; im.onload=()=>res(im); im.onerror=()=>no(new Error('sin foto')); im.src=SAT.url(z,x,y); };
+  satRumboDB().then(db=>{ if(!db) return red(); const q=db.transaction('tiles','readonly').objectStore('tiles').get('sat/'+z+'/'+x+'/'+y);
+    q.onsuccess=()=>{ const b=q.result; if(!b) return red(); const u=URL.createObjectURL(b); im.onload=()=>{URL.revokeObjectURL(u);res(im);}; im.onerror=()=>{URL.revokeObjectURL(u);red();}; im.src=u; }; q.onerror=()=>red(); }).catch(red); }); }
+let suCv=null;
+function suVacia(im){ // Esri contesta una imagen gris con un cartel donde no tiene foto de tanto detalle: no sirve
+  if(!suCv){ suCv=document.createElement('canvas'); suCv.width=suCv.height=16; } const g=suCv.getContext('2d',{willReadFrequently:true}); g.drawImage(im,0,0,16,16); const d=g.getImageData(0,0,16,16).data; let gris=0;
+  for(let i=0;i<d.length;i+=4) if(d[i]>185&&Math.abs(d[i]-d[i+1])<5&&Math.abs(d[i]-d[i+2])<5) gris++; return gris>235; }
+const SU_MAL=new Map();   // teselas que no llegaron: se vuelven a pedir recién al minuto
+function suTeselas(cx,cy){ // cx,cy: tu posición en teselas z17
+  const n=SU.N, t=performance.now();
+  SU.capas.forEach((C,ci)=>{ const e=Math.pow(2,SU.Z-C.z), x0=Math.round(cx/e)-n/2, y0=Math.round(cy/e)-n/2, NT=Math.pow(2,C.z), falta=[];
+    for(let y=y0;y<y0+n;y++)for(let x=x0;x<x0+n;x++){ const q=((y%n)+n)%n*n+((x%n)+n)%n, k=x+'/'+y; if(C.en[q]===k) continue; const m=SU_MAL.get(C.z+'/'+k); if(m&&t-m<60000&&C.en[q]==='') continue;
+      falta.push([Math.hypot(x+.5-cx/e,y+.5-cy/e),x,y,q,k]); }
+    falta.sort((a,b)=>a[0]-b[0]);
+    for(const [,x,y,q,k] of falta){ if(SU.pend>=8) break; const m=SU_MAL.get(C.z+'/'+k);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,C.t); if(C.en[q]!==''||!C.lim){ gl.texSubImage2D(gl.TEXTURE_2D,0,(q%n)*256,Math.floor(q/n)*256,256,256,gl.RGBA,gl.UNSIGNED_BYTE,SU_VACIA); C.sucia=true; }
+      if(m&&t-m<60000){ C.en[q]=''; continue; }
+      if(y<0||y>=NT){ C.en[q]=k; continue; }
+      C.en[q]=k; SU.pend++;
+      suBajar(C.z,((x%NT)+NT)%NT,y).finally(()=>{ SU.pend--; }).then(im=>{ if(suVacia(im)) throw new Error('sin detalle'); SU.cola.push({C,q,k,im}); })
+        .catch(()=>{ SU.fallas++; if(SU_MAL.size>800) SU_MAL.clear(); SU_MAL.set(C.z+'/'+k,performance.now()); if(C.en[q]===k) C.en[q]=''; }); }
+    C.lim=true; });
+  for(let i=0;i<2&&SU.cola.length;i++){ const {C,q,k,im}=SU.cola.shift(); if(C.en[q]!==k||!SU.capas.includes(C)) continue; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,C.t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,(q%n)*256,Math.floor(q/n)*256,gl.RGBA,gl.UNSIGNED_BYTE,im); C.sucia=true; SU.ok++; }
+  for(const C of SU.capas) if(C.sucia&&t-C.tM>400){ gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,C.t); gl.generateMipmap(gl.TEXTURE_2D); C.sucia=false; C.tM=t; } }
+// dibuja B (o una parte: de vértice a a b) con el material M: 0 plantas y casas, 1 terreno, 2 calzada, 3 liso
+function suFlush(B,VP,fog,K,M,Ge,a,b){
+  const n=B.length/9; a=a||0; b=b==null?n:b; if(b<=a) return;
+  if(SU.ult!==B){ gl.bindBuffer(gl.ARRAY_BUFFER,vbo); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(B),gl.DYNAMIC_DRAW); SU.ult=B; }
+  gl.bindBuffer(gl.ARRAY_BUFFER,vbo); for(let i=0;i<3;i++){ gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12); }
+  if(Ge){ gl.bindBuffer(gl.ARRAY_BUFFER,SU.g); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(Ge),gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3,3,gl.FLOAT,false,0,0); }
+  else { gl.disableVertexAttribArray(3); gl.vertexAttrib3f(3,0,0,0); }
+  gl.uniformMatrix4fv(SU.U.uVP,false,VP); gl.uniform3fv(SU.U.uFog,fog); gl.uniform1f(SU.U.uK,K); gl.uniform1f(SU.U.uM,M); gl.drawArrays(gl.TRIANGLES,a,b-a); }
+// si la imagen se traba (más de 55 ms por cuadro sostenido), baja la resolución del 3D en dos pasos
+function suRitmo(){ const t=performance.now(), dt=t-SU.tF; SU.tF=t; if(dt>250||dt<=0){ SU.nF=0; return; } SU.lento=SU.lento*.96+dt*.04; if(++SU.nF>120&&SU.lento>55&&q>.6){ q=q>.8?.78:.6; SU.nF=0; note('imagen lenta ('+SU.lento.toFixed(0)+' ms): resolución '+Math.round(q*100)+' %'); } }
 let msB=0,cv=null,gl=null,prog=null,vbo=null,failed='',lost=false,msgs=[],q=1;
 const U={};
 const note=m=>{msgs.push(m);if(msgs.length>8)msgs.shift();};
@@ -3876,7 +3970,7 @@ function init(){
 function init2(){ // tras perder el contexto: recrea programa y buffer sin tocar el canvas
   prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));
   ['aPos','aNor','aCol'].forEach((a,i)=>gl.bindAttribLocation(prog,i,a));gl.linkProgram(prog);
-  for(const n of ['uVP','uSun','uFog','uK','uL','uAl'])U[n]=gl.getUniformLocation(prog,n);vbo=gl.createBuffer();}
+  for(const n of ['uVP','uSun','uFog','uK','uL','uAl'])U[n]=gl.getUniformLocation(prog,n);vbo=gl.createBuffer();SU.p=null;SU.ult=null;}
 function flush(B,VP,fog,K){
   if(!B.length)return;
   gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(B),gl.DYNAMIC_DRAW);
@@ -3970,6 +4064,14 @@ function mundo(S){
   const lT=hayCO?'normal':sc.wallSide==='left'?'wall':(sc.waterSide==='left'?'water':(sc.wallSide==='right'?'valley':'normal'));
   const rT=hayCO?'normal':sc.wallSide==='right'?'wall':(sc.waterSide==='right'?'water':(sc.wallSide==='left'?'valley':'normal'));
   const WL=(typeof WATER_LOOK!=='undefined'&&WATER_LOOK[sc.waterKind||'mar'])||{mid:'#2d7ea8',top:'#7fc4e0'}, wcol=col(WL.mid), wnear=col(WL.top||WL.mid);
+  // v216: posición real de cada muestra del camino en teselas z17 respecto de una base múltiplo de 64 (así las dos texturas quedan alineadas)
+  const TE=S.geo?[]:null, TG=[], GX=[]; let gbx=0, gby=0, gce=null, gW=1;
+  if(TE){ const n17=Math.pow(2,SU.Z), rd=Math.PI/180, tm=T.geo||(T.geo=[]), aTes=p=>{ const s_=Math.sin(p.lat*rd); return [(p.lon+180)/360*n17,(0.5-Math.log((1+s_)/(1-s_))/(4*Math.PI))*n17,n17/(40075016.7*Math.cos(p.lat*rd))]; };
+    const en=i=>{ if(tm[i]===undefined){ const D=i*G; if(D<=S.geo.total) tm[i]=aTes(S.geo.pos(D)); else { const u=Math.floor(S.geo.total/G), b=tm[u]||(tm[u]=aTes(S.geo.pos(u*G))); tm[i]=[b[0]+(T.px[i]-T.px[u])*b[2],b[1]-(T.pz[i]-T.pz[u])*b[2],b[2]]; } } return tm[i]; };
+    const c_=en(Math.round(d/G)); gbx=Math.floor(c_[0]/64)*64; gby=Math.floor(c_[1]/64)*64; gce=[c_[0],c_[1]];
+    for(let i=0;i<N;i++){ const e=en(i0+i); GX.push(e); }
+    const sk=col((sc.sky||['#88aacc'])[0]); if(sc.decor==='nieve'||sk[0]+sk[1]<.35) gW=0; }   // de noche o con el escenario nevado, la foto (de día y sin nieve) no va
+  const geoV=v=>{ const e=GX[v.k]; TG.push(e[0]-gbx+(v.p[0]-px[v.k])*e[2],e[1]-gby-(v.p[2]-pz[v.k])*e[2],(v.s<0?lT:rT)==='normal'?gW:0); };
   const A=[], M=[], AW=[];                       // A: el mundo; M: cerros lejanos; AW (v209): el mar lejano, con menos bruma
   /* calzada, banquinas, costados */
   const OFS=[HW+SH,HW+SH+2.5,HW+SH+10,40,130,400,1500];
@@ -4072,7 +4174,7 @@ function mundo(S){
   const gk=i=>{ const dd=Ds+i*G, g=gs?gs(dd):null;
     if(LDm&&typeof landColSuelo==='function'){ const lm=landEn(LDm,dd,false); return [0,1].map(s=>col(landColSuelo(lm.c[s],g?(s?g.R:g.L):null,sc))); }
     return g?[col(g.L),col(g.R)]:[gcol,gcol]; };
-  const GC=[], R=[], LM=[], VL=[], HWi=[];
+  const RB=[], RG=[], GC=[], R=[], LM=[], VL=[], HWi=[];
   const qR=(a,b,c,d,k)=>quad(R,a,b,c,d,k,1);          // v187: calzada con la normal siempre hacia arriba (si no, cada tramo de 4 m cambia de tono con la pendiente y parece un escalón)
   for(let i=0;i<N;i++){ const dd=Ds+i*G; let h=HW, lm=null, vl=null;
     if(LDm){ lm=landEn(LDm,dd,false); vl=landVia(lm.v,sc.asphalt); h=Math.max(1.4,Math.min(5.5,landAncho(LDm,dd,HW))); }
@@ -4083,7 +4185,9 @@ function mundo(S){
     qR(P(i,-h0),P(i,h0),P(i+1,h1),P(i+1,-h1),tone(acol,band));
     for(const sg of [-1,1]){
       const cq=hayCO?CO[i]:null, gc=cq&&cq.c?mix(cq.c[sg<0?0:1][0],[.46,.44,.4],.45):GCi[sg<0?0:1], ver=LDm&&landHayVereda(vl,LM[i],sg<0?0:1);   // v193: banquina con el color del costado real
-      qR(P(i,sg*h0),P(i,sg*(HW+SH)),P(i+1,sg*(HW+SH)),P(i+1,sg*h1),tone(gc,.8)); // banquina
+      if(TE){ const q_=[P(i,sg*h0),P(i,sg*(HW+SH)),P(i+1,sg*(HW+SH)),P(i+1,sg*h1)], kk=[i,i,i+1,i+1]; quad(RB,...q_,mix(gc,[.47,.44,.38],.65),1);   // v216: banquina de ripio teñida con la foto
+        for(const j of [0,1,2,0,2,3]){ const e=GX[kk[j]], v=q_[j]; RG.push(e[0]-gbx+(v[0]-px[kk[j]])*e[2],e[1]-gby-(v[2]-pz[kk[j]])*e[2],gW*.55); } }
+      else qR(P(i,sg*h0),P(i,sg*(HW+SH)),P(i+1,sg*(HW+SH)),P(i+1,sg*h1),tone(gc,.8)); // banquina
       if(ver){ qR(P(i,sg*(h0+.25),.1),P(i,sg*(h0+2.2),.1),P(i+1,sg*(h1+2.2),.1),P(i+1,sg*(h1+.25),.1),[.74,.73,.7]);       // vereda
         qR(P(i,sg*h0,.0),P(i,sg*(h0+.25),.0),P(i+1,sg*(h1+.25),.0),P(i+1,sg*h1,.0),[.62,.61,.58]); }                        // cordón
     }
@@ -4111,7 +4215,8 @@ function mundo(S){
       const x0=ox+ix*cs-Cx, z0=oz+iz*cs-Cz;
       if(prev&&x0>=prev.x0&&x0+cs<=prev.x1&&z0>=prev.z0&&z0+cs<=prev.z1)continue;     // ya lo cubre el nivel de adentro
       const v00=V[iz*(n+1)+ix],v10=V[iz*(n+1)+ix+1],v11=V[(iz+1)*(n+1)+ix+1],v01=V[(iz+1)*(n+1)+ix];
-      const c=colTerreno(v00,v11); quad(hayMR&&v00.agua&&v11.agua?AW:A,v00.p,v01.p,v11.p,v10.p,c,.8);
+      const c=colTerreno(v00,v11); if(TE&&!(v00.agua&&v11.agua)){ quad(TE,v00.p,v01.p,v11.p,v10.p,c,.8); for(const v of [v00,v01,v11,v00,v11,v10]) geoV(v); continue; }
+      quad(hayMR&&v00.agua&&v11.agua?AW:A,v00.p,v01.p,v11.p,v10.p,c,.8);
     }
     prev={x0:ox-Cx,x1:ox+n*cs-Cx,z0:oz-Cz,z1:oz+n*cs-Cz};
   }
@@ -4316,7 +4421,8 @@ function mundo(S){
   const cam={b:C.b};
   const camY=2.15, mc0=col(sc.mtnCol[0]), mc1=col(sc.mtnCol[1]);
   const farC=mix(mc0,skyB,.45), midC=mc0, nearC=mix(mc1,gcol,.35);
-  const DA=Math.PI/90, K0=Math.floor((cam.b-1.25)/DA), K1=Math.ceil((cam.b+1.25)/DA);                         // v188: columnas cada 2° en ángulos ABSOLUTOS (no se corren al girar)
+  const DA=Math.PI/90, KA=S.camMode===3||S.camMode===4?Math.PI:1.25, K0=Math.floor((cam.b-KA)/DA), K1=Math.ceil((cam.b+KA)/DA);   // v216: frontal y dron miran para cualquier lado: cerros en toda la vuelta (antes se cortaban en el aire)
+                          // v188: columnas cada 2° en ángulos ABSOLUTOS (no se corren al girar)
   const layer=(R,fn,k,snowFn)=>{
     for(let c=K0;c<K1;c++){
       const a0=c*DA, a1=(c+1)*DA, t0=fn(a0), t1=fn(a1);
@@ -4413,10 +4519,11 @@ function mundo(S){
   for(const sg of [-1,1]){ const sh_=[sg*.19,1.37,.3], el=[sg*.25,1.18,.4], hd=[sg*.2,1.02,.54]; limb(sh_,el,.09,.09,jer); limb(el,hd,.075,.075,skin); bx(sg*.19,1.02,.56,.07,.07,.07,[.1,.1,.12]); }
   }
   return P3; };
+  const nObj=A.length/9;   // v216: hasta acá plantas y casas (con textura); lo que sigue son los ciclistas
   // los demás (fantasma, corredores de la Carrera Virtual): dentro de lo que cubre la grilla, de lejos a cerca
   for(const q of (S.riders||[]).filter(q=>q.s>-(ATR-2)&&q.s<680).sort((a_,b_)=>b_.s-a_.s)) ciclista({s:q.s,lat:q.lat||0,jer:col(q.color||'#9fb0c0'),crank:q.crank||0,v:q.v,wd:(S.d||0)+q.s});
   const P3=ciclista({s:0,lat:0,jer:S.jersey?col(S.jersey):[.18,.44,.62],crank,v:S.v,own:true});
-  const iC=Math.max(0,Math.min(N-1,Math.round((d-Ds)/G))); return {at,A,AW,M,R,Sh,sun:sunV,luzK:(S.luz?LZ.k:1)*(hayInf?(1-.65*IT[iC]):1),camB:C.b,cam:(()=>{
+  const iC=Math.max(0,Math.min(N-1,Math.round((d-Ds)/G))); return {at,A,AW,M,R,RB,RG,Sh,TE,TG,nObj,gbx,gby,gce,Cx,Cz,sun:sunV,luzK:(S.luz?LZ.k:1)*(hayInf?(1-.65*IT[iC]):1),camB:C.b,cam:(()=>{
     if(S.camMode===1){ const e0=at(-15), w=at(26); return {eye:[e0.x,e0.y+13,e0.z],tgt:[w.x,w.y,w.z],fov:55}; }          // v202: alta (como un dron, de atrás y de arriba)
     if(S.camMode===3){ const e0=at(6.5), w=at(0); return {eye:[e0.x,e0.y+1.7,e0.z],tgt:[w.x,w.y+.85,w.z],fov:55}; }        // v204: frontal (de frente, mirándote)
     if(S.camMode===4) return camDron(S,at,gHc);                                                                                  // v204: dron (tomas que se encadenan, como Kayak)
@@ -4438,11 +4545,22 @@ function draw(ctx,w,h,S){
     const sg=ctx.createLinearGradient(0,0,0,h*.62);sg.addColorStop(0,S.sc.sky[0]);sg.addColorStop(1,S.sc.sky[1]);ctx.fillStyle=sg;ctx.fillRect(0,0,w,h);
     if(typeof luzSol==='function'&&S.luz&&S.luz.k>.3){ const sv=LUZ.k; LUZ.k=S.luz.k; try{luzSol(ctx,w,h*.46,m.camB,h*1.03);}catch(_){} LUZ.k=sv; }
     if(m.W&&typeof wxCielo==='function'){ try{ wxCielo(ctx,w,h*.6,m.W,m.camB,m.TW,h*1.03); }catch(_){} }
-    flush(m.M,VP,m.fog,.00012*m.fogK);flush(m.A,VP,m.fog,.00085*m.fogK);if(m.AW&&m.AW.length)flush(m.AW,VP,m.fog,.00028*m.fogK);
-    gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-2,-60);flush(m.R,VP,m.fog,.00085*m.fogK);
-    if(m.Sh.length&&m.luzK>.1){gl.polygonOffset(-5,-150);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.depthMask(false);gl.uniform1f(U.uAl,.34*m.luzK);flush(m.Sh,VP,m.fog,.00085*m.fogK);gl.depthMask(true);gl.disable(gl.BLEND);gl.uniform1f(U.uAl,1);}
+    let KF=.00085*m.fogK, su=!!m.TE; if(su&&!SU.p&&!SU.mal){ try{ suInit(); }catch(e){ SU.mal=e.message; note('suelo real: '+e.message); } } if(SU.mal) su=false;
+    if(su){ suTeselas(m.gce[0],m.gce[1]); suRitmo(); KF*=.72; }
+    flush(m.M,VP,m.fog,.00012*m.fogK);
+    if(su){ const u=SU.U, md=v=>((v%64)+64)%64; gl.useProgram(SU.p); SU.ult=null;
+      gl.uniform3fv(u.uSun,m.sun); gl.uniform1f(u.uL,m.luzK); gl.uniform1f(u.uAl,1); gl.uniform3f(u.uO,md(m.Cx),0,md(m.Cz));
+      gl.uniform4f(u.uGc,m.gce[0]-m.gbx,m.gce[1]-m.gby,(m.gce[0]-m.gbx)/8,(m.gce[1]-m.gby)/8);
+      [[SU.capas[0].t,u.uTn],[SU.capas[1].t,u.uTf],[SU.ruido,u.uTr]].forEach(([t,l],i)=>{ gl.activeTexture(gl.TEXTURE0+i); gl.bindTexture(gl.TEXTURE_2D,t); gl.uniform1i(l,i); });
+      suFlush(m.TE,VP,m.fog,KF,1,m.TG); suFlush(m.A,VP,m.fog,KF,0,null,0,m.nObj); suFlush(m.A,VP,m.fog,KF,3,null,m.nObj);
+      gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2,-60); suFlush(m.RB,VP,m.fog,KF,1,m.RG); suFlush(m.R,VP,m.fog,KF,2); gl.disable(gl.POLYGON_OFFSET_FILL); gl.useProgram(prog); }
+    else { if(m.TE) flush(m.TE,VP,m.fog,KF); flush(m.A,VP,m.fog,KF); }
+    if(m.AW&&m.AW.length)flush(m.AW,VP,m.fog,.00028*m.fogK);
+    gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-2,-60);if(!su){ if(m.RB.length) flush(m.RB,VP,m.fog,KF); flush(m.R,VP,m.fog,KF); }
+    if(m.Sh.length&&m.luzK>.1){gl.polygonOffset(-5,-150);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.depthMask(false);gl.uniform1f(U.uAl,.34*m.luzK);flush(m.Sh,VP,m.fog,KF);gl.depthMask(true);gl.disable(gl.BLEND);gl.uniform1f(U.uAl,1);}
     gl.disable(gl.POLYGON_OFFSET_FILL);
     ctx.drawImage(cv,0,0,w,h);
+    if(su&&SU.ok){ ctx.save(); ctx.font='9px system-ui,sans-serif'; ctx.textAlign='right'; ctx.fillStyle='rgba(255,255,255,.6)'; ctx.fillText('Imágenes © Esri',w-6,h-5); ctx.restore(); }
     // v204: dónde quedó cada corredor en la pantalla (para que la app dibuje su rótulo encima); null si quedó detrás de la cámara o fuera
     lastProj=(S.riders||[]).map(q=>{ if(!(q.s>-((S.camMode===3||S.camMode===4)?138:14)&&q.s<680)) return null; const g=m.at(q.s), rx_=Math.cos(g.b)*(q.lat||0), rz_=-Math.sin(g.b)*(q.lat||0);
       const p=[g.x+rx_,g.y+2.1,g.z+rz_], X=VP[0]*p[0]+VP[4]*p[1]+VP[8]*p[2]+VP[12], Y=VP[1]*p[0]+VP[5]*p[1]+VP[9]*p[2]+VP[13], Wc=VP[3]*p[0]+VP[7]*p[1]+VP[11]*p[2]+VP[15];
@@ -4450,7 +4568,7 @@ function draw(ctx,w,h,S){
     return true;
   }catch(e){failed=e.message||String(e);note('falló: '+failed);return false;}
 }
-return {draw, proj:()=>lastProj, ok:()=>!failed&&!lost, diag:()=>'Vista 3D del camino (WebGL): '+(failed?'DESACTIVADA — '+failed:(lost?'contexto perdido':(gl?'activa':'sin usar todavía')))+(msB?' · armar el mundo: '+msB.toFixed(1)+' ms/cuadro':'')+(msgs.length?' · '+msgs.join(' | '):''), reset:()=>{failed='';}};
+return {draw, proj:()=>lastProj, ok:()=>!failed&&!lost, diag:()=>'Vista 3D del camino (WebGL): '+(failed?'DESACTIVADA — '+failed:(lost?'contexto perdido':(gl?'activa':'sin usar todavía')))+(msB?' · armar el mundo: '+msB.toFixed(1)+' ms/cuadro':'')+(SU.p?' · suelo real: '+SU.ok+' fotos, '+SU.fallas+' sin foto, '+SU.lento.toFixed(0)+' ms entre cuadros, resolución '+Math.round(q*100)+' %':'')+(msgs.length?' · '+msgs.join(' | '):''), reset:()=>{failed='';}};
 })();
 const VELO_GEOM={N:100, NEAR:0.8, GROW:0.012, wRoad:4.2};
 let veloDrawErrLogged=false;
@@ -6340,7 +6458,7 @@ function drawRepRoad(st){
     const sc=sceneAt(repRouteName,camD), ex=glRutaExtra(repRouteName,sc), tot=replayRoute.dist[replayRoute.dist.length-1];
     const others=st.filter(x=>x.r!==camRacer&&x.d-camD>=-glCamAtrasM());
     const riders=others.map(x=>({s:x.d-camD,lat:1.1*laneSignFor(x.r),color:x.r.color,crank:x.r.crank}));
-    if(GLR.draw(ctx,w,h,{key:"r|"+repRouteName+"|"+tot,d:camD,bFn:d=>bearingRoute(replayRoute,d),eFn:d=>eleRoute(replayRoute,d),sc:sceneSuave(repRouteName,camD,sc),scFn:dd=>sceneAt(repRouteName,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:camRacer.crank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,luz:ex.luz,riders,jersey:camRacer.color})){
+    if(GLR.draw(ctx,w,h,{key:"r|"+repRouteName+"|"+tot,d:camD,bFn:d=>bearingRoute(replayRoute,d),eFn:d=>eleRoute(replayRoute,d),sc:sceneSuave(repRouteName,camD,sc),scFn:dd=>sceneAt(repRouteName,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:camRacer.crank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,geo:ex.geo,luz:ex.luz,riders,jersey:camRacer.color})){
       const pr=GLR.proj(); glMarcas(ctx,others.map((x,i)=>{ const p=pr[i]; if(!p) return null; const g=Math.round(x.d-camD); return {x:p.x,y:p.y,color:x.r.color,txt:(g>=0?"+":"")+g+" m",gap:g}; }));   // v206
       return; }
     if(!GLR.ok()) glRepFalla=true;
