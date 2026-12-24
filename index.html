@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bici Indoor · v217</title>
+<title>Bici Indoor · v218</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#273040;
@@ -121,7 +121,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Bici Indoor · v217</h1>
+  <h1>Bici Indoor · v218</h1>
   <p class="sub">Rodillo FE-C + recorrido o modo libre. Corré contra tu fantasma.</p>
   <!-- v213: aviso cuando la app se abrió adentro de WhatsApp (u otra app): ahí no hay Bluetooth ni USB -->
   <div id="appAjena" class="card hidden" style="border-color:#f0883e">
@@ -855,6 +855,10 @@ function bigPersist(k,v){
     tx.onerror=tx.onabort=()=>{ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+((tx.error&&tx.error.message)||"error"),"#f85149"); } };
   }catch(e){ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+e.message,"#f85149"); } }
 }
+// v218: 🚁 velódromo techado (Hugo, 24-dic: "la cámara tiembla al chocar con el techo del velódromo"). El dron se acercaba a saltos de 25 % y se corregía sobre la
+//   posición ya suavizada: cada cuadro el suavizado la llevaba hacia afuera y la corrección la volvía a meter (en la prueba: saltos de hasta 20 m por cuadro y cientos de
+//   idas y vueltas por minuto). Ahora `veloDronLibre` busca de forma continua cuánto acercarse, se aplica a la toma pedida ANTES del suavizado, el acercamiento cambia
+//   de a poco (`veloDronSm.f`), deja 70 cm bajo el techo, la tribuna es una rampa (sin escalones) y después del suavizado solo se ponen los límites (`veloDronDuro`).
 // v217: 🎥🌤️ (Hugo, 24-dic, issue #1: "Vamos por el 3 y 4").
 //   3) Sensación de velocidad (vista WebGL de rutas): la imagen se abre un poco con la velocidad (52°→61° atrás, 68°→76° en primera persona), la cámara de atrás te
 //      sigue con un resorte (en las curvas se abre), vibra en tierra o empedrado y en el sprint final (últimos 400 m, >110 % del FTP) se acerca. `CAMSM`.
@@ -4876,20 +4880,27 @@ function veloSuelo(x,z){
   const NR=ENV.indoor?15:12, LS=HW+1.2, RD=0.9, RH=0.55, H0=1.2, LW=LS+RD*NR, alto=2*HW*tb;
   let piso;
   if(L<-HW) piso=0; else if(L<=HW) piso=(L+HW)*tb; else if(L<LS) piso=alto+1.2;
-  else if(L<=LW) piso=alto+H0+RH*(Math.min(NR-1,Math.floor((L-LS)/RD))+1); else piso=ENV.indoor?99:8;
+  else if(L<=LW) piso=alto+H0+RH*(Math.min(NR,(L-LS)/RD+1)); else piso=ENV.indoor?99:8;   // v218: la tribuna como rampa por encima de los escalones (sin saltos)
   return {piso, techo:ENV.indoor?17-1.8:1e9, L, Lmax:ENV.indoor?LW-1:1e9};
 }
-// Si no hay lugar (arriba de la tribuna el techo está cerca, o hace falta subir más que el techo para ver), se acerca al ciclista de a poco.
-function veloDronLibre(eye,tgt){
-  let e=eye.slice(); const s0=veloSuelo(e[0],e[2]);
-  if(s0.L>s0.Lmax){ const ST=G.straight, cx=clamp(e[0],-ST/2,ST/2), dx=e[0]-cx, dz=e[2], r=Math.hypot(dx,dz)||1, k=(G.R+s0.Lmax)/r; e[0]=cx+dx*k; e[2]=dz*k; }   // no atravesar la pared
+// Si no hay lugar (arriba de la tribuna el techo está cerca, o hace falta subir más que el techo para ver), se acerca al ciclista.
+// v218 (Hugo, 24-dic: "la cámara tiembla al chocar con el techo del velódromo"): antes se acercaba a saltos de 25 % y se corregía sobre la posición ya
+// suavizada, así que cada cuadro el suavizado la llevaba para afuera y la corrección la volvía a meter: iba y venía hasta 20 m por cuadro. Ahora busca de forma
+// continua cuánto acercarse (bisección), se aplica a la toma pedida ANTES del suavizado, y el margen de 1 m se achica cerca de lo que mira (como en rutas, v208).
+function veloPared(e){ const s0=veloSuelo(e[0],e[2]); if(s0.L>s0.Lmax){ const ST=G.straight, cx=clamp(e[0],-ST/2,ST/2), dx=e[0]-cx, dz=e[2], r=Math.hypot(dx,dz)||1, k=(G.R+s0.Lmax)/r; e[0]=cx+dx*k; e[2]=dz*k; } return e; }   // no atravesar la pared
+function veloDronLibre(eye,tgt,fUsar){   // fUsar: cuánto acercarse (0-1); si no se da, el mínimo necesario. Devuelve el ojo y ese mínimo (f)
   const alto=(p)=>{ const s=veloSuelo(p[0],p[2]); let y=Math.max(p[1],s.piso+2);
-    for(let i=1;i<=9;i++){ const t=i/10, q=veloSuelo(p[0]+(tgt[0]-p[0])*t,p[2]+(tgt[2]-p[2])*t), need=(q.piso+1-tgt[1]*t)/(1-t); if(need>y) y=need; }
-    return {y, ok:y<=s.techo, techo:s.techo}; };
-  let r=alto(e);
-  for(let k=0;k<12&&!r.ok;k++){ e=[e[0]+(tgt[0]-e[0])*.25,e[1]+(tgt[1]-e[1])*.25,e[2]+(tgt[2]-e[2])*.25]; r=alto(e); }
-  e[1]=Math.min(r.y,r.techo); return e;
+    for(let i=1;i<=9;i++){ const t=i/10, q=veloSuelo(p[0]+(tgt[0]-p[0])*t,p[2]+(tgt[2]-p[2])*t), need=(q.piso+Math.min(1,(1-t)*2.5)-tgt[1]*t)/(1-t); if(need>y) y=need; }
+    return {y, ok:y<=s.techo-.7, techo:s.techo-.7}; };   // con 70 cm de aire bajo el techo: así el suavizado no llega a tocarlo
+  const en=f=>veloPared([eye[0]+(tgt[0]-eye[0])*f,eye[1]+(tgt[1]-eye[1])*f,eye[2]+(tgt[2]-eye[2])*f]);
+  let f=0, r=alto(en(0));
+  if(!r.ok){ let lo=0, hi=.97; for(let k=0;k<14;k++){ const m=(lo+hi)/2, rm=alto(en(m)); if(rm.ok) hi=m; else lo=m; } f=hi; }
+  const e=en(fUsar!=null?fUsar:f); r=alto(e); e[1]=Math.min(r.y,r.techo); return {e,f};
 }
+// lo mínimo para la posición ya suavizada: no meterse en el piso, el techo ni la pared (sin acercar ni alejar: así no va y viene)
+function veloDronDuro(e){ e=veloPared(e.slice()); let s=veloSuelo(e[0],e[2]);
+  for(let i=0;i<30&&s.piso+.8>s.techo;i++){ const ST=G.straight, cx=clamp(e[0],-ST/2,ST/2), dx=e[0]-cx, dz=e[2], r=Math.hypot(dx,dz)||1, k=(r-.3)/r; e[0]=cx+dx*k; e[2]=dz*k; s=veloSuelo(e[0],e[2]); }   // arriba de la tribuna no entra: hacia adentro
+  e[1]=Math.min(Math.max(e[1],s.piso+.8),s.techo); return e; }
 // v204: 0 trasera, 1 alta, 2 primera persona, 3 frontal, 4 dron (las mismas cinco de Kayak Indoor; antes solo se usaba la trasera)
 let veloDronSm=null;
 function camera(pOwn,L,mode,riders){
@@ -4908,11 +4919,15 @@ function camera(pOwn,L,mode,riders){
     const fw=V.norm(V.sub(P(pOwn+1,L,0),P(pOwn-1,L,0))),rt=V.norm(V.cross(fw,[0,1,0]));
     eye=V.add(c,V.add(V.mul(fw,Math.cos(ang)*dist),V.add(V.mul(rt,Math.sin(ang)*dist),[0,alt,0])));tgt=c;
     const now=performance.now();
-    if(!veloDronSm||now<veloDronSm.t||now-veloDronSm.t>500||!veloDronSm.e.every(isFinite)||V.len(V.sub(eye,veloDronSm.e))>60)veloDronSm={e:eye.slice(),g:tgt.slice(),t:now};
+    if(!veloDronSm||now<veloDronSm.t||now-veloDronSm.t>500||!veloDronSm.e.every(isFinite)||V.len(V.sub(eye,veloDronSm.e))>60)veloDronSm={e:eye.slice(),g:tgt.slice(),t:now,f:null};
     const dt=Math.min(0.2,(now-veloDronSm.t)/1000),ke=1-Math.exp(-dt/0.22),kg=1-Math.exp(-dt/0.35);
+    // v218: la toma pedida ya libre de techo, tribunas y pared (después se suaviza); cuánto se acerca también cambia de a poco (rápido para entrar, lento para salir)
+    const fNec=veloDronLibre(eye,tgt).f; if(veloDronSm.f==null) veloDronSm.f=fNec;
+    veloDronSm.f+=(fNec-veloDronSm.f)*(1-Math.exp(-dt/(fNec>veloDronSm.f?.18:.7)));
+    eye=veloDronLibre(eye,tgt,veloDronSm.f).e;
     for(let k=0;k<3;k++){veloDronSm.e[k]=lerp(veloDronSm.e[k],eye[k],ke);veloDronSm.g[k]=lerp(veloDronSm.g[k],tgt[k],kg);}veloDronSm.t=now;
     eye=veloDronSm.e.slice();tgt=veloDronSm.g.slice();
-    eye=veloDronLibre(eye,tgt);veloDronSm.e=eye.slice();   // v205: nunca dentro de la pista, las tribunas, la pared ni el techo
+    { const du=veloDronDuro(eye), kh=1-Math.exp(-dt/.09); eye=[eye[0]+(du[0]-eye[0])*kh,eye[1],eye[2]+(du[2]-eye[2])*kh]; const sv=veloSuelo(eye[0],eye[2]); eye[1]=Math.min(Math.max(eye[1],sv.piso+.8),sv.techo); veloDronSm.e=eye.slice(); }   // v218: si tiene que correrse de costado, en unos cuadros (no de golpe)   // v205: nunca dentro de la pista, las tribunas, la pared ni el techo (v218: solo el límite, sin ir y venir)
   }
   else{eye=P(pOwn-4.4,L,1.7);tgt=P(pOwn+9,L,1.0);upv=upB;}
   return {eye,tgt,up:upv};
