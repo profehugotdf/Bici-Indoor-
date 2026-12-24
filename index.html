@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bici Indoor · v220</title>
+<title>Bici Indoor · v221</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#273040;
@@ -121,7 +121,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Bici Indoor · v220</h1>
+  <h1>Bici Indoor · v221</h1>
   <p class="sub">Rodillo FE-C + recorrido o modo libre. Corré contra tu fantasma.</p>
   <!-- v213: aviso cuando la app se abrió adentro de WhatsApp (u otra app): ahí no hay Bluetooth ni USB -->
   <div id="appAjena" class="card hidden" style="border-color:#f0883e">
@@ -857,6 +857,10 @@ function bigPersist(k,v){
     tx.onerror=tx.onabort=()=>{ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+((tx.error&&tx.error.message)||"error"),"#f85149"); } };
   }catch(e){ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+e.message,"#f85149"); } }
 }
+// v221: 🌵 escenario nuevo "Bajío (mezquite y encinar)" (Hugo, 24-dic, con la lista de escenarios: "Qué tipo sería el cerro Culiacán cerca de Celaya?" → "Dale"):
+//   ninguno de los que había servía (no es nevado, ni pinar alpino, ni estepa patagónica). WebGL: rama `dk==='bajio'` del decor; según la altura REAL del lugar (`eFn`):
+//   abajo de 2050 m mezquite (copa ancha y chata, tronco torcido con ramas), huizache, nopal y zacate; arriba de 2300 m encinar de copa redonda; en el medio, mezcla.
+//   Con la foto de Rumbo no pasa a "rocas" donde la foto es parda (el monte del Bajío es seco). Manda sobre el land como Yungas (`VEGW`, `VEGL`). 2D: mezquites y matas.
 // v220: lo que quedaba del issue #1 (Hugo, 24-dic: "Vamos por el 1"). 🚴‍♂️🚴‍♀️ Pelotón (`peloton`): en la sala, la Carrera Virtual en ruta y el fantasma en vivo cada uno
 //   busca la rueda del de adelante, se abre para pasar si viene más rápido, no se encima con nadie y se mueve de costado de a poco (antes: carriles fijos). Solo dibujo.
 //   🏁 Llegada: arco con bandera a cuadros y línea en el piso donde termina la ruta (en `construir`, `S.total` en la `firma`); al pasar la meta el ciclista se sienta
@@ -1870,6 +1874,7 @@ const SCENES={
   pinar:{ label:"Bosque de pinos (montaña)", sky:["#5d9fd6","#cfe6f3"], ground:"#2b4a2c", asphalt:"#4f565d", mtnCol:["#8aa0b4","#64798e"], mtnAmp:1.8, snow:0.45, decor:"pinar", heredaCielo:true },   // v198: Pirineos, Alpes
   yungas:{ label:"Yungas (selva de montaña)", sky:["#6ea8d2","#d2e4ec"], ground:"#1d4a24", asphalt:"#4d5458", mtnCol:["#5d7c68","#41604e"], mtnAmp:1.7, snow:0, decor:"yungas", bruma:1.5, heredaCielo:true },   // v194; v197: hereda el cielo de la zona
   estepa:{ label:"Estepa y alambrado", sky:["#6fb3e3","#dceef7"], ground:"#9c8a56", asphalt:"#5a5650", mtnCol:["#aaa190","#8f8674"], mtnAmp:0.5, snow:0, decor:"estepa" },
+  bajio:{ label:"Bajío (mezquite y encinar)", sky:["#5ea9de","#d9ecf5"], ground:"#8a7b4c", asphalt:"#55534f", mtnCol:["#8e9aa6","#6f7c86"], mtnAmp:1.4, snow:0, decor:"bajio" },   // v221: cerros del centro de México (Culiacán, Celaya): mezquite, huizache y nopal abajo, encinos arriba
   velodromo:{ label:"Velódromo cubierto", sky:["#171b22","#2a323d"], ground:"#2e4a2f", asphalt:"#c9a768", mtnCol:["#333a44","#242931"], mtnAmp:0.6, decor:"stands" },
   velodromo_open:{ label:"Velódromo al aire libre", sky:["#5bb0e6","#bfe6f5"], ground:"#3a6b3d", asphalt:"#b8956a", mtnCol:["#7492ad","#54718d"], mtnAmp:0.5, decor:"stands" },
 };
@@ -2134,7 +2139,7 @@ function renderSceneRows(){
   drawSceneStrip(); renderSceneTramo(true);
 }
 // ---------- v195: editar el tramo donde está el cursor ----------
-const SCENE_ICON={rural:"🌾",urbana:"🏙️",cornisa:"🪨",mar:"🌊",bosque:"🍁",pinar:"🌲",canal:"⛵",montana:"🏔️",ciudad:"🏘️",yungas:"🌿",estepa:"🐑",velodromo:"🏟️",velodromo_open:"🚴"};
+const SCENE_ICON={rural:"🌾",urbana:"🏙️",cornisa:"🪨",mar:"🌊",bosque:"🍁",pinar:"🌲",canal:"⛵",montana:"🏔️",ciudad:"🏘️",yungas:"🌿",estepa:"🐑",bajio:"🌵",velodromo:"🏟️",velodromo_open:"🚴"};
 // km de la ida que corresponde al cursor (en ida y vuelta, un punto de la vuelta es el km espejado de la ida)
 function sceneCursorIdaKm(){ if(sceneScrubKm==null) return null; let km=sceneScrubKm;
   if(sceneEditOutBack){ const tp=turnPointFor(sceneEditRoute); if(tp&&tp.total>tp.turn&&km*1000>tp.turn){ const fr=Math.min(1,(km*1000-tp.turn)/(tp.total-tp.turn)); km=tp.turn*(1-fr)/1000; } }
@@ -2164,6 +2169,7 @@ function sceneThumb(cv,key){ const sc=SCENES[key]||SCENES.rural, ctx=cv.getConte
     ctx.fillStyle="#5f5246"; ctx.beginPath(); ctx.moveTo(w*0.86,hy-h*0.15); ctx.lineTo(w,hy-h*0.2); ctx.lineTo(w,h); ctx.lineTo(w*0.9,h); ctx.fill();
     ctx.fillStyle="#2c4058"; ctx.beginPath(); ctx.moveTo(0,hy+3); ctx.lineTo(w*0.44,hy); ctx.lineTo(w*0.2,h); ctx.lineTo(0,h); ctx.fill(); }
   else if(D==="trees"||D==="lengas"){ for(const [fx,fy,k] of R) if(!(water&&fx<0.5)) tri(w*fx,h*fy,h*0.3*k,D==="lengas"?"#2f6b35":"#24502b"); }
+  else if(D==="bajio"){ for(const [fx,fy,k] of R){ ctx.fillStyle="#4a3a2a"; ctx.fillRect(w*fx-1,h*fy-h*0.12*k,2,h*0.12*k); ctx.fillStyle=fy<0.7?"#2f4a24":"#6d7a3c"; ctx.beginPath(); ctx.ellipse(w*fx,h*fy-h*0.16*k,h*0.14*k+2,h*0.06*k+1.5,0,0,7); ctx.fill(); } }   // v221
   else if(D==="pinar"){ for(const [fx,fy,k] of R){ tri(w*fx,h*fy,h*0.46*k+3,"#163d22"); tri(w*fx,h*fy-h*0.12*k,h*0.3*k+2,"#1f4d2a"); } }
   else if(D==="yungas"){ for(const [fx,fy,k] of R){ ctx.fillStyle="#4a3a2a"; ctx.fillRect(w*fx-1,h*fy-h*0.2*k,2,h*0.2*k); blob(w*fx,h*fy-h*0.24*k,h*0.13*k+2,"#1f5a2a"); blob(w*fx+h*0.08*k,h*fy-h*0.3*k,h*0.1*k+1,"#2c7034"); } }
   else if(D==="nieve"){ for(const [fx,fy,k] of R) tri(w*fx,h*fy,h*0.26*k,"#e9f0f5"); }
@@ -3541,6 +3547,9 @@ function roadBands(ctx,w,h,d0,bFn,eFn,routeName,sceneOverride,geom){
         if(!isWaterSide&&!isWallSide&&!isValleySide&&bsc.decor==="pinar"){ // v198: bosque de pinos de montaña en 2D
           const mm=b.m||b.hw/wRoad, r1=Math.abs(seed), r2=landHash(seed*5.7);
           landArbol(ctx,tx+side*(6+7*r2)*mm,ty,mm,12+8*r2,"pino",r2,bsc,b.d,d0); landArbol(ctx,tx,ty,mm,10+7*r1,"pino",r1,bsc,b.d,d0); continue; }
+        if(!isWaterSide&&!isWallSide&&!isValleySide&&bsc.decor==="bajio"){ // v221: Bajío en 2D: árboles bajos de copa ancha (mezquite) y alguna mata
+          const mm=b.m||b.hw/wRoad, r1=Math.abs(seed), r2=landHash(seed*5.7);
+          landArbol(ctx,tx+side*(5+6*r2)*mm,ty,mm,4+3*r2,r2>0.55?"hoja":"mata",r2,bsc,b.d,d0); landArbol(ctx,tx,ty,mm,4.5+3*r1,"hoja",r1,bsc,b.d,d0); continue; }
         if(!isWaterSide&&!isWallSide&&!isValleySide&&(bsc.decor==="trees"||bsc.decor==="lengas")){ // v176: árboles con copa, volumen y sombra (los mismos que en los costados reales), dos por lado
           const mm=b.m||b.hw/wRoad, r1=Math.abs(seed), r2=landHash(seed*5.7), len=bsc.decor==="lengas";
           landArbol(ctx,tx+side*(5+6*r2)*mm,ty,mm,(len?8:9)+6*r2,len?"lenga":r2>0.6?"pino":"hoja",r2,bsc,b.d,d0);
@@ -3926,6 +3935,10 @@ function obox(B,c,X,Y,Z,sx,sy,sz,k){ // caja orientada, ejes unitarios, tamaño 
   const p=(a,b,d)=>[c[0]+X[0]*a*sx/2+Y[0]*b*sy/2+Z[0]*d*sz/2,c[1]+X[1]*a*sx/2+Y[1]*b*sy/2+Z[1]*d*sz/2,c[2]+X[2]*a*sx/2+Y[2]*b*sy/2+Z[2]*d*sz/2];
   const v=[p(-1,-1,-1),p(1,-1,-1),p(1,1,-1),p(-1,1,-1),p(-1,-1,1),p(1,-1,1),p(1,1,1),p(-1,1,1)];
   for(const f of [[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[3,2,6,7],[4,5,1,0]])quad(B,v[f[0]],v[f[1]],v[f[2]],v[f[3]],k,0,c);}
+// v221: palo (caja) de a hasta b, de ancho w: troncos torcidos
+function palo(B,a,b,w,k){ const Y=[b[0]-a[0],b[1]-a[1],b[2]-a[2]], L=Math.hypot(Y[0],Y[1],Y[2])||1; Y[0]/=L;Y[1]/=L;Y[2]/=L;
+  let X=[Y[1],-Y[0],0]; if(Math.hypot(X[0],X[1])<.1) X=[1,0,0]; const lx=Math.hypot(X[0],X[1],X[2]); X=[X[0]/lx,X[1]/lx,X[2]/lx];
+  const Z=[Y[1]*X[2]-Y[2]*X[1],Y[2]*X[0]-Y[0]*X[2],Y[0]*X[1]-Y[1]*X[0]]; obox(B,[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2],X,Y,Z,w,L,w,k); }
 function cone(B,x,y,z,r,h,k,seg,tx,tz){seg=seg||7;const top=[x+(tx||0),y+h,z+(tz||0)];for(let i=0;i<seg;i++){const a0=i/seg*6.2832,a1=(i+1)/seg*6.2832;
   tri(B,[x+Math.cos(a0)*r,y,z+Math.sin(a0)*r],[x+Math.cos(a1)*r,y,z+Math.sin(a1)*r],top,k,0,[x,y+h*.3,z]);}}
 /* ---- WebGL ---- */
@@ -4148,7 +4161,7 @@ function construir(S,DAn,REB){
   // v209: mar lejano (S.mar(D) = [izq, der] metros hasta donde empieza el mar; 0 = no hay) y altura real del camino por muestra para bajar al nivel del mar
   const MR=S.mar?[]:null, EE=[]; if(MR){ for(let i=0;i<N;i++){ const q=S.mar(Ds+i*G); MR.push(q&&(q[0]>0||q[1]>0)?q:null); } if(!MR.some(Boolean)) MR.length=0; }
   const hayMR=!!(MR&&MR.length), eAt=k=>EE[k]!==undefined?EE[k]:(EE[k]=hayCO&&CO[k]?CO[k].e:eFn(Ds+k*G));
-  const VEGW={yungas:1,trees:1,lengas:1,pinar:1}, VEGL={yungas:1,pinar:1,lengas:1}, vegW=!!VEGW[sc.decor];   // v198: vegetación que cubre la pared y el barranco de una cornisa / que manda sobre el uso del suelo de Rumbo
+  const VEGW={yungas:1,trees:1,lengas:1,pinar:1,bajio:1}, VEGL={yungas:1,pinar:1,lengas:1,bajio:1}, vegW=!!VEGW[sc.decor];   // v198: vegetación que cubre la pared y el barranco de una cornisa / que manda sobre el uso del suelo de Rumbo
   const lT=hayCO?'normal':sc.wallSide==='left'?'wall':(sc.waterSide==='left'?'water':(sc.wallSide==='right'?'valley':'normal'));
   const rT=hayCO?'normal':sc.wallSide==='right'?'wall':(sc.waterSide==='right'?'water':(sc.wallSide==='left'?'valley':'normal'));
   const WL=(typeof WATER_LOOK!=='undefined'&&WATER_LOOK[sc.waterKind||'mar'])||{mid:'#2d7ea8',top:'#7fc4e0'}, wcol=col(WL.mid), wnear=col(WL.top||WL.mid);
@@ -4451,12 +4464,12 @@ function construir(S,DAn,REB){
       const h1=hash(kc*2+(sg>0?1:0)), h2=hash(kc*7.31+sg), h3=hash(kc*3.7+sg*5);
       const s=kc*14+7-d; if(s<-BK+2||s>REB+330)continue;
       if(conCasa){ casaGL(s,sg,T,h1,h2,h3); continue; }
-      const dens=(dec==='casas'||dec==='buildings')?.55:(dec==='estepa'?.25:dec==='yungas'?.97:dec==='lengas'?.93:.78); if(h1>dens)continue;
+      const dens=(dec==='casas'||dec==='buildings')?.55:(dec==='estepa'?.25:dec==='yungas'?.97:dec==='lengas'?.93:dec==='bajio'?.85:.78); if(h1>dens)continue;
       const o=sg*(T==='wall'?HW+SH+9+h2*45:T==='valley'?HW+SH+6+h2*40:HW+SH+(dec==='yungas'?2.5:4)+h2*(dec==='casas'||dec==='buildings'?22:dec==='yungas'||dec==='lengas'?18:30)), w=at(s), x=w.x+w.rx*o, z=w.z+w.rz*o; let y=w.y, dk=dec;
       const enLadera=!hayCO&&T!=='normal'; if(enLadera) y=gY(x,z)-.1;                                // v198: sobre la ladera de la cornisa (arriba o abajo del camino)
       if(hayCO){ const q=gT(x,z,0); if(q.agua)continue; y=q.p[1]+.05;                                              // v193: sobre la ladera real, no a la altura del camino
         const cq=CO[q.k], cc=cq&&cq.c?cq.c[sg<0?0:1][0]:null, verde=cc&&cc[1]>cc[0]*1.08&&cc[1]>cc[2]*1.05;     // y según la foto: verde = árboles; si no, lo del escenario sin árboles
-        if(cc) dk=verde?(dk==='lengas'||dk==='nieve'||dk==='yungas'||dk==='pinar'?dec:'trees'):(dk==='trees'||dk==='lengas'||dk==='yungas'||dk==='pinar'?'rocks':dec); }
+        if(cc&&dk!=='bajio') dk=verde?(dk==='lengas'||dk==='nieve'||dk==='yungas'||dk==='pinar'?dec:'trees'):(dk==='trees'||dk==='lengas'||dk==='yungas'||dk==='pinar'?'rocks':dec); }   // v221: el monte del Bajío es seco: va igual con la foto parda
       if(dk==='lengas'&&T!=='x'){   /* v201: bosque de lengas: árboles altos de copa en pisos achatados (Nothofagus), tres por celda; algunos ya rojizos */
         const P_=[[0,0,h3],[sg*(4+7*h2),5,hash(kc*9.7+sg)],[sg*(-2+5*h1),-4.5,hash(kc*5.3-sg)]];
         for(const [dl,df,rr] of P_){ const ww=at(s+df); if(!ww)continue; const px_=ww.x+ww.rx*(o+dl), pz_=ww.z+ww.rz*(o+dl);
@@ -4466,6 +4479,33 @@ function construir(S,DAn,REB){
           const pisos=2+Math.floor(rr*7)%2;
           for(let k=0;k<pisos;k++){ const f=k/(pisos), yy=py+hh*(.45+.42*f), R=hh*(.3-.12*f)*(.85+.3*hash(kc+k+sg)), ox=(k?a2:a1)*(.5+f), oz=(k?b2:b1)*(.5+f), c=tone(lf,.92+.12*k);
             cone(A,px_+ox,yy,pz_+oz,R,hh*.14,c,7); cone(A,px_+ox,yy,pz_+oz,R*.95,-hh*.07,tone(c,.72),7); } swOff(); }
+        continue; }
+      if(dk==='bajio'){   /* v221: 🌵 Bajío (Hugo, 24-dic: "Qué tipo sería el cerro Culiacán cerca de Celaya?" → "Dale"): según la altura real del lugar, abajo
+                             (menos de 2050 m) monte seco de mezquite (copa ancha y chata, tronco torcido), huizache (más chico y amarillento), nopal (pencas)
+                             y matas de zacate; arriba (más de 2300 m) encinar de copa redonda y oscura; en el medio se mezclan. */
+        const alt=eFn(kc*14+7), pE=Math.max(0,Math.min(1,(alt-2050)/250));
+        const P_=[[0,0,h3],[sg*(3+6*h2),5,hash(kc*9.7+sg)],[sg*(-2+5*h1),-4.5,hash(kc*5.3-sg)],[sg*(7+8*h3),1.5,hash(kc*2.3+sg*4)]];
+        for(const [dl,df,rr] of P_){ const ww=at(s+df); if(!ww)continue; const px_=ww.x+ww.rx*(o+dl), pz_=ww.z+ww.rz*(o+dl);
+          let py=ww.y; if(hayCO){ const q=gT(px_,pz_,0); if(q.agua)continue; py=q.p[1]+.05; } else if(enLadera) py=gY(px_,pz_)-.1;
+          const r2=hash(rr*91.7+kc), [a1,b1]=sway(px_,pz_,6,.6);
+          if(r2<pE){   // encino: tronco grueso y copa redonda en bultos, verde oscuro
+            const hh=6+rr*5, R=hh*.42, lf=mix([.13,.26,.12],[.2,.33,.15],rr);   // copa redonda: varios bultos chatos (no conos de pino)
+            shTree(px_,pz_,hh); swOn(px_,py,pz_,hh); obox(A,[px_,py+hh*.2,pz_],[1,0,0],[0,1,0],[0,0,1],.55,hh*.4,.55,[.3,.24,.19]);
+            for(let b=0;b<5;b++){ const an=b*1.9+rr*5, dr=b?R*.62:0, bx_=px_+a1+Math.cos(an)*dr, bz_=pz_+b1+Math.sin(an)*dr, by=py+hh*(b?.47+.1*(b%3):.66), rb=R*(b?.66:.9), cb=tone(lf,.9+.06*(b%3));
+              cone(A,bx_,by,bz_,rb,rb*.8,cb,8); cone(A,bx_,by,bz_,rb*.98,-rb*.6,tone(cb,.72),8); } swOff(); continue; }
+          if(rr<.22){   // nopal: pencas planas encimadas
+            const ang=rr*20, ax=[Math.cos(ang),0,Math.sin(ang)], az=[-Math.sin(ang),0,Math.cos(ang)], verdeN=[.3,.45,.24];
+            const pen=[[0,.45,0],[.3,1.0,0],[-.28,.95,0],[.05,1.5,0],[.5,1.55,.1]];
+            for(let j=0;j<pen.length-(rr<.1?2:0);j++){ const [ox,oy]=pen[j]; obox(A,[px_+ax[0]*ox,py+oy,pz_+ax[2]*ox],ax,[0,1,0],az,.5,.62,.09,tone(verdeN,.9+.06*j)); } continue; }
+          if(rr<.38){   // zacate: matas amarillentas
+            cone(A,px_,py,pz_,.8+rr,.7+rr,mix([.66,.58,.32],[.55,.5,.28],rr),5); cone(A,px_+.9,py,pz_-.5,.6,.55,[.6,.53,.3],5); continue; }
+          const hui=rr<.6, hh=hui?2.4+rr*2:3.2+rr*2.6, R=hh*(hui?.45:.72), lf=hui?mix([.42,.48,.2],[.5,.52,.22],rr):mix([.27,.36,.17],[.34,.42,.2],rr);   // huizache o mezquite
+          shTree(px_,pz_,hh); swOn(px_,py,pz_,hh); const tx=px_+Math.cos(rr*9)*.5, tz=pz_+Math.sin(rr*9)*.5;
+          palo(A,[px_,py,pz_],[tx,py+hh*.5,tz],.22,[.33,.26,.2]);                                                      // tronco torcido
+          if(!hui) palo(A,[px_,py+hh*.15,pz_],[px_-Math.cos(rr*9)*.9,py+hh*.55,pz_-Math.sin(rr*9)*.9],.14,[.33,.26,.2]);   // el mezquite abre en dos o tres ramas
+          const nb=hui?2:4; for(let b=0;b<nb;b++){ const an=b*2.3+rr*7, dr=b?R*.45:0, bx_=tx+a1*.5+Math.cos(an)*dr-(b&&!hui?Math.cos(rr*9)*.4:0), bz_=tz+b1*.5+Math.sin(an)*dr, by=py+hh*(.56+.06*(b%2)), rb=R*(b?.62:.8);
+            cone(A,bx_,by,bz_,rb,hh*.16,tone(lf,.94+.06*(b%3)),7); cone(A,bx_,by,bz_,rb*.96,-hh*.1,tone(lf,.68),7); }
+          swOff(); }
         continue; }
       if(dk==='pinar'){   /* v198: bosque de pinos y abetos de montaña (Pirineos, Alpes): coníferas altas y juntas, tres por celda */
         const P_=[[0,0,h3],[sg*(4+6*h2),5,hash(kc*9.7+sg)],[sg*(-2+4*h1),-4.5,hash(kc*5.3-sg)]];
