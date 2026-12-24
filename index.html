@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bici Indoor · v219</title>
+<title>Bici Indoor · v220</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#273040;
@@ -121,7 +121,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Bici Indoor · v219</h1>
+  <h1>Bici Indoor · v220</h1>
   <p class="sub">Rodillo FE-C + recorrido o modo libre. Corré contra tu fantasma.</p>
   <!-- v213: aviso cuando la app se abrió adentro de WhatsApp (u otra app): ahí no hay Bluetooth ni USB -->
   <div id="appAjena" class="card hidden" style="border-color:#f0883e">
@@ -589,6 +589,8 @@
   <!-- SUMMARY -->
   <div class="card hidden summary" id="summary">
     <h2>Sesión terminada</h2>
+    <div id="llegadaBox" class="hidden" style="margin:6px 0 12px"><canvas id="llegadaCv" style="width:100%;display:block;border-radius:10px;background:#0b1118"></canvas>
+      <button type="button" id="llegadaOtra" style="margin-top:6px;width:100%;min-height:40px">🔁 Ver la llegada de nuevo</button></div>
     <div id="salaRes" class="hidden" style="margin:8px 0 12px"></div>
     <div class="hud">
       <div class="tile"><div class="l">Tiempo</div><div class="v" id="sTime">—</div></div>
@@ -855,6 +857,12 @@ function bigPersist(k,v){
     tx.onerror=tx.onabort=()=>{ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+((tx.error&&tx.error.message)||"error"),"#f85149"); } };
   }catch(e){ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+e.message,"#f85149"); } }
 }
+// v220: lo que quedaba del issue #1 (Hugo, 24-dic: "Vamos por el 1"). 🚴‍♂️🚴‍♀️ Pelotón (`peloton`): en la sala, la Carrera Virtual en ruta y el fantasma en vivo cada uno
+//   busca la rueda del de adelante, se abre para pasar si viene más rápido, no se encima con nadie y se mueve de costado de a poco (antes: carriles fijos). Solo dibujo.
+//   🏁 Llegada: arco con bandera a cuadros y línea en el piso donde termina la ruta (en `construir`, `S.total` en la `firma`); al pasar la meta el ciclista se sienta
+//   derecho y levanta los brazos unos segundos (`pose`: `br`, `up`, `o.fin`); en la Carrera Virtual el dron da vueltas alrededor del que llegó (`S.orbita`); al terminar
+//   una ruta, arriba del resumen, "🎬 Tu llegada": los últimos segundos con el dron (de las muestras) y la vuelta bajo el arco (`llegadaRepe`, `#llegadaBox`).
+//   🏟️ Velódromo: el público hace la ola de a ratos (sombreador `VS_MESH`, aPh ≥ 2 = público) y algunos agitan banderas que flamean (aPh < −0,5).
 // v219: 🛰️ suelo real (Hugo, 24-dic: "No veo la opción del nuevo relieve"): lo había hecho otra conversación en prueba.html sobre la v215 y nunca pasó a la app. Ahora está adentro, adaptado a la vista de v216–v218: la posición de cada muestra en la foto (teselas z17, base múltiplo de 64) se calcula al armar el tramo de 60 m (`GX`, `TG`, `RG`) y va a la placa de video junto con el terreno (`TE`) y la banquina de ripio (`RB`); se dibuja con un programa aparte (`SU`: foto satelital cerca z17 y lejos z14, grano de pasto/tierra/asfalto con ruido) que también tiene viento, sombras de nubes, luz de la hora y luces propias. Botón "🛰️ Suelo: nuevo / 🎨 Suelo: antes" junto a la luz (`bici_gl_suelo`, prendido). Solo con paisaje real y ruta con coordenadas (`geoFn`). Se borró prueba.html.
 // v218: 🚁 velódromo techado (Hugo, 24-dic: "la cámara tiembla al chocar con el techo del velódromo"). El dron se acercaba a saltos de 25 % y se corregía sobre la
 //   posición ya suavizada: cada cuadro el suavizado la llevaba hacia afuera y la corrección la volvía a meter (en la prueba: saltos de hasta 20 m por cuadro y cientos de
@@ -3654,6 +3662,7 @@ function ghostScreenPos(S,camD0,camCx,camY,camHw,youS,h,gap,laneSign,minSepFrac)
   const y=p.y; // la altura sale 100% de la trayectoria real (la calibración es para tamaño, no posición)
   return { cx, y, s, alpha:Math.max(0,Math.min(1,k.alpha)) };
 }
+let repFinT=0, repFinR=null;   // v220: cuándo llegó a la meta el corredor que sigue la cámara (Carrera Virtual)
 function laneSignFor(racer){ const idx=repRacers.indexOf(racer); return (idx>=0 && idx%2===0)?-1:1; }
 function ensureNearSeparation(p, s, h, sepFrac){
   const sf=sepFrac!=null?sepFrac:PERSP_SEP_FRAC;
@@ -3818,7 +3827,9 @@ function drawRoad(){
       const riders=ghost&&gGap>=-glCamAtrasM()?[{s:gGap,lat:1.1,color:"#9fb0c0",crank:ghostRoadCrank}]:[];
       // v210: los de la sala en vivo
       const tN=performance.now(), dtS=SALA.tDraw?Math.min(.2,(tN-SALA.tDraw)/1000):0; SALA.tDraw=tN;
-      const salaR=salaEnCarrera()?salaRiders(dNow,dtS).filter(r=>r.s>=-glCamAtrasM()):[], nG=riders.length; riders.push(...salaR);
+      let salaR=[]; if(salaEnCarrera()){ const sr=salaRiders(dNow,dtS,riders.length?[{id:"g",d:gNow,lat0:1.1}]:null); if(riders.length&&sr.lat.has("g")) riders[0].lat=sr.lat.get("g"); salaR=sr.filter(r=>r.s>=-glCamAtrasM()); }
+      else if(riders.length){ const LA=peloton("vivo",[{id:"yo",d:dNow,fijo:0,largo:9},{id:"g",d:gNow,lat0:1.1}]); riders[0].lat=LA.get("g"); }   // v220: el fantasma también busca tu rueda o se abre para pasarte
+      const nG=riders.length; riders.push(...salaR);
       if(GLR.draw(ctx,w,h,{key:"v|"+fname+"|"+total,d:dNow,total,w:curPower||0,ftp:ftpVal(),bFn:bearingAt,eFn:eleAt,sc:sceneSuave(fname,dNow,sc),scFn:dd=>sceneAt(fname,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:roadCrank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,geo:ex.geo,luz:ex.luz,wx:ex.wx,v:v,riders})){
         if(ghost){ const gap=Math.round(dNow-gNow), ahead=gap>=0;
           if(nG){ const p=GLR.proj()[0]; if(p) glMarcas(ctx,[{x:p.x,y:p.y,color:"#9fb0c0",gap}]); }   // v206: solo el puntito (la distancia va arriba)
@@ -4092,7 +4103,7 @@ function dronAlto(eye,tgt,gH,yMe){
    el sombreador (aSw, uWind). Se rearma al pasar al tramo siguiente, si cambia algo del escenario (`firma`) o si se pide (`GLR.invalidar`). */
 const REB=60, CACHE=new Map(); let VER=0;
 function firma(S,ATR){ const sc=S.sc||{}, W=S.wx&&S.wx.W, L=S.luz;
-  return [S.key,ATR,VER,sc.label||'',sc.decor||'',sc.wallSide||'',sc.waterSide||'',sc.waterKind||'',sc.casas||'',!!S.scFn,!!S.land,!!S.cost,!!S.infra,!!S.lin,!!S.mar,!!S.hz,!!S.gs,!!S.geo,S.estilo||'',
+  return [S.key,ATR,VER,sc.label||'',sc.decor||'',sc.wallSide||'',sc.waterSide||'',sc.waterKind||'',sc.casas||'',!!S.scFn,!!S.land,!!S.cost,!!S.infra,!!S.lin,!!S.mar,!!S.hz,!!S.gs,!!S.geo,S.total>0?Math.round(S.total):0,S.estilo||'',
     W?[Math.round(W.v||0),Math.round((W.dir||0)/15),W.lluvia>0?1:0,Math.round((W.nubes||0)/25)].join(','):'', L?Math.round((L.az||0)*20)+','+(L.k>.1?1:0)+','+(L.el!=null?Math.round(L.el*10):'')+','+(L.el!=null&&L.el<-.05?'noche':''):''].join('|'); }
 function liberar(c){ if(c&&c.st&&c.st.gpu&&gl){ for(const k in c.st.gpu){ const g=c.st.gpu[k]; if(g&&g.b) gl.deleteBuffer(g.b); } } }
 function mundo(S){
@@ -4283,6 +4294,17 @@ function construir(S,DAn,REB){
     if((!vl||vl.linea)&&SS[i]<240+REB&&Math.floor(dd/8)%2===0)qR(P(i,-.07,.03),P(i,.07,.03),P(i+1,.07,.03),P(i+1,-.07,.03),[.95,.93,.78]);   // raya central
     if(!vl||!vl.unp)for(const sg of [-1,1])qR(P(i,sg*(h0-.35),.03),P(i,sg*(h0-.2),.03),P(i+1,sg*(h1-.2),.03),P(i+1,sg*(h1-.35),.03),[.9,.9,.88]);
   }
+  // v220: 🏁 arco de llegada donde termina la ruta (S.total): dos patas afuera de la banquina, viga con bandera a cuadros de los dos lados y línea a cuadros en el asfalto
+  if(S.total>0&&S.total>=Ds+G&&S.total<=Ds+(N-2)*G){ const a=atD(S.total), ax=Math.cos(a.b), az=-Math.sin(a.b), fx=Math.sin(a.b), fz=Math.cos(a.b);
+    const iA=Math.max(0,Math.min(N-1,Math.round((S.total-Ds)/G))), w=HWi[iA]+SH+.7, Q=(l,h,u)=>[a.x+ax*l+fx*u,a.y+h,a.z+az*l+fz*u], NE=[.06,.06,.07], BL=[.95,.95,.95];
+    for(const sg of [-1,1]){ obox(A,Q(sg*w,2.9,0),[ax,0,az],[0,1,0],[fx,0,fz],.42,5.8,.42,[.82,.16,.14]); obox(A,Q(sg*w,.15,0),[ax,0,az],[0,1,0],[fx,0,fz],.8,.3,.8,[.3,.3,.32]); }   // patas
+    obox(A,Q(0,6.25,0),[ax,0,az],[0,1,0],[fx,0,fz],2*w+.42,1.3,.36,[.12,.12,.14]);                                    // viga
+    const nC=Math.max(8,Math.round(2*w/.55)), cw=2*w/nC;
+    for(const u of [-.19,.19]) for(let c=0;c<nC;c++) for(let r=0;r<2;r++){ const l0=-w+c*cw, h0=5.68+r*.55, k=(c+r)%2?NE:BL;               // bandera a cuadros (adelante y atrás)
+      quad(A,Q(l0,h0,u),Q(l0+cw,h0,u),Q(l0+cw,h0+.55,u),Q(l0,h0+.55,u),k,0,Q(0,6.2,0)); }
+    const hw=HWi[iA], nR=Math.max(6,Math.round(2*hw/.5)), rw=2*hw/nR;
+    for(let c=0;c<nR;c++) for(let r=0;r<2;r++){ const l0=-hw+c*rw, u0=-.5+r*.5;                                        // línea de llegada en el piso
+      qR(Q(l0,.04,u0),Q(l0+rw,.04,u0),Q(l0+rw,.04,u0+.5),Q(l0,.04,u0+.5),(c+r)%2?[.08,.08,.09]:[.93,.93,.93]); } }
   /* terreno: grilla FIJA en el mundo en 4 niveles (celdas de 3, 12, 48 y 192 m); la altura de cada vértice sale de la calzada más cercana */
 
   const LVL=[[3,24],[12,20],[48,16],[192,16]];
@@ -4548,7 +4570,7 @@ function construir(S,DAn,REB){
   const R2=[r[0]*cl-U1[0]*sl2,-U1[1]*sl2,r[2]*cl-U1[2]*sl2], U2=[U1[0]*cl+r[0]*sl2,U1[1]*cl,U1[2]*cl+r[2]*sl2], F2=F1;
   // v216: 🚴 más vivo (Hugo eligió la 2 del issue #1): de pie en las subidas fuertes y en los sprints (con la bici que se mece abajo), el cuerpo se balancea más
   // con más vatios, la cabeza baja con el esfuerzo y con mucha velocidad va con las manos abajo en el manubrio. Cada ciclista cambia de pose de a poco (`pose`).
-  const a1=o.crank||0, PS=pose(o,pitch,vv), st=PS.st, ef=PS.ef, dr=PS.dr*(1-PS.st);
+  const a1=o.crank||0, PS=pose(o,pitch,vv), st=PS.st, ef=PS.ef, dr=PS.dr*(1-PS.st), br=PS.br||0, erg=PS.up||0;
   const balB=(.012+.07*st)*Math.sin(a1), balR=((.008+.03*ef)*(1-st)-.02*st)*Math.sin(a1); let bal=balB;
   const P3=(l,h,fw)=>{ l+=bal*h; return [ox+R2[0]*l+U2[0]*h+F2[0]*fw,oy+by+R2[1]*l+U2[1]*h+F2[1]*fw,oz+R2[2]*l+U2[2]*h+F2[2]*fw]; };
   const nrm=v=>{const m=Math.hypot(v[0],v[1],v[2])||1;return [v[0]/m,v[1]/m,v[2]/m];};
@@ -4593,15 +4615,19 @@ function construir(S,DAn,REB){
   }
   // torso inclinado hacia adelante, bolsillos, cuello, cabeza y casco; brazos al manubrio
   bal=balR;   // el cuerpo se balancea distinto que la bici (de pie, la bici va y viene abajo y el cuerpo casi no)
-  const hipC=[0,1.0+.05*st,-.13+.19*st], shC=[0,1.4+.1*st-.07*dr-.025*ef*(1-st),.27+.15*st+.05*dr];
+  const hipC=[0,1.0+.05*st,-.13+.19*st], shC0=[0,1.4+.1*st-.07*dr-.025*ef*(1-st),.27+.15*st+.05*dr], shC=[0,shC0[1]+(1.62-shC0[1])*erg*.85,shC0[2]+(.0-shC0[2])*erg*.85];   // v220: derecho al pasar la meta
   limb(hipC,shC,.37,.22,jer); bx(0,hipC[1],hipC[2],.34,.13,.22,[.1,.12,.16]);                           // camiseta y short
   const pk=[0,hipC[1]+(shC[1]-hipC[1])*.42,hipC[2]+(shC[2]-hipC[2])*.42-.105];
   for(const sg of [-1,1]) bx(sg*.1,pk[1],pk[2],.1,.1,.04,jer2); bx(0,pk[1]+.03,pk[2]+.01,.1,.1,.04,jer2);   // bolsillos de atrás
   const nk=[0,shC[1]+.1-.035*ef*(1-st)-.03*dr,shC[2]+.09+.02*dr];                                       // nuca: baja con el esfuerzo
   bx(0,nk[1],nk[2],.12,.12,.12,skin);
   bx(0,nk[1]+.06,nk[2]+.06,.2,.15,.28,helm); bx(0,nk[1],nk[2]-.05,.15,.1,.2,[.88,.88,.92]); bx(0,nk[1]+.05,nk[2]-.12,.1,.06,.12,helm);   // casco (con cola)
-  for(const sg of [-1,1]){ const sh_=[sg*.19,shC[1]-.03,shC[2]+.03], hd=[sg*.2,1.02-.12*dr+.02*st,.54-.02*dr+.03*st];   // manos: arriba, abajo en el manubrio o en las manetas de pie
-    const el=[sg*(.25-.03*st),(sh_[1]+hd[1])/2-.015-.04*dr,(sh_[2]+hd[2])/2-.02-.03*dr];
+  for(const sg of [-1,1]){ const sh_=[sg*.19,shC[1]-.03,shC[2]+.03], hd0=[sg*.2,1.02-.12*dr+.02*st,.54-.02*dr+.03*st];   // manos: arriba, abajo en el manubrio o en las manetas de pie
+    const el0=[sg*(.25-.03*st),(sh_[1]+hd0[1])/2-.015-.04*dr,(sh_[2]+hd0[2])/2-.02-.03*dr];
+    // v220: 🙌 brazos arriba al ganar (abiertos en V); sentado derecho sin brazos arriba, las manos quedan arriba del manubrio
+    const hu=[sg*.2,1.04,.4], hd1=[hd0[0]+(hu[0]-hd0[0])*erg,hd0[1]+(hu[1]-hd0[1])*erg,hd0[2]+(hu[2]-hd0[2])*erg], ha=[sg*.42,shC[1]+.66,shC[2]+.06];
+    const hd=[hd1[0]+(ha[0]-hd1[0])*br,hd1[1]+(ha[1]-hd1[1])*br,hd1[2]+(ha[2]-hd1[2])*br], ea=[sg*.31,shC[1]+.3,shC[2]+.04];
+    const el=[el0[0]+(ea[0]-el0[0])*br,el0[1]+(ea[1]-el0[1])*br+(1-br)*(hd[1]-hd0[1])*.5,el0[2]+(ea[2]-el0[2])*br+(1-br)*(hd[2]-hd0[2])*.5];
     limb(sh_,el,.09,.09,jer); limb(el,hd,.075,.075,skin); bx(sg*.19,hd[1],hd[2]+.02,.07,.07,.07,[.1,.1,.12]); }
   }
   return P3; };
@@ -4609,8 +4635,8 @@ function construir(S,DAn,REB){
   const st_={A,AW,M,R,Sh,TE:TE||[],TG,RB,RG};   // v216: lo que no cambia en el tramo (va a la placa de video una sola vez)
   const frame=(S1)=>{ S=S1; d=S1.d; crank=S1.crank; SWc=null; A=[]; Sh=[];
   // los demás (fantasma, corredores de la Carrera Virtual y de la sala): dentro de lo que cubre la grilla, de lejos a cerca
-  (S.riders||[]).filter(q=>q.s>-(ATR-2)&&q.s<680).sort((a_,b_)=>b_.s-a_.s).forEach((q,i)=>ciclista({s:q.s,lat:q.lat||0,jer:col(q.color||'#9fb0c0'),crank:q.crank||0,v:q.v!=null?q.v:S.v,wd:(S.d||0)+q.s,w:q.w,ftp:S.ftp,key:'r'+(q.id||q.color||i)}));
-  const P3=ciclista({s:0,lat:0,jer:S.jersey?col(S.jersey):[.18,.44,.62],crank,v:S.v,own:true,w:S.w,ftp:S.ftp,key:'yo'});
+  (S.riders||[]).filter(q=>q.s>-(ATR-2)&&q.s<680).sort((a_,b_)=>b_.s-a_.s).forEach((q,i)=>ciclista({s:q.s,lat:q.lat||0,jer:col(q.color||'#9fb0c0'),crank:q.crank||0,v:q.v!=null?q.v:S.v,wd:(S.d||0)+q.s,w:q.w,ftp:S.ftp,key:'r'+(q.id||q.color||i),fin:q.fin||(S.total>0&&(S.d||0)+q.s>=S.total-.5)}));
+  const P3=ciclista({s:0,lat:0,jer:S.jersey?col(S.jersey):[.18,.44,.62],crank,v:S.v,own:true,w:S.w,ftp:S.ftp,key:'yo',fin:S.total>0&&d>=S.total-.5});
   const W1=S.wx&&S.wx.W||null, TW1=S.wx?S.wx.t:0, wet1=!!(W1&&W1.lluvia>0), gris1=W1?Math.min(.62,(W1.nubes||0)/100*.42+(wet1?.18+Math.min(.15,W1.lluvia*.03):0)):0, sc1=S.sc||sc;
   const wD1=W1?(W1.dir+180)*Math.PI/180:.8, tNow=performance.now()/1000;
   /* v217: ☀️🌙 luz según la hora (S.luz.el = altura del sol): de día igual que siempre; al amanecer y al atardecer cielo naranja y luz cálida; de noche cielo
@@ -4639,6 +4665,8 @@ function construir(S,DAn,REB){
     const dt=Math.min(.1,(now-cs.t)/1000), vv=Math.max(0,S.v||0); cs.t=now;
     cs.fv+=(Math.max(0,Math.min(1,(vv-7)/9))-cs.fv)*(1-Math.exp(-dt/.9));
     const vl=VL[iC], tierra=!!(vl&&vl.unp), sa=(tierra?.03:.004)*Math.min(1,vv/8), sacu=sa*(Math.sin(now/1000*41)+.6*Math.sin(now/1000*27.3+1));
+    if(S.orbita!=null&&isFinite(S.orbita)){ const me=at(0), a=me.b+Math.PI+S.orbita, R=6.8, eye=[me.x+Math.sin(a)*R,me.y+2.6,me.z+Math.cos(a)*R], tgt=[me.x,me.y+1.3,me.z];   // v220: 🏁 el dron da la vuelta alrededor tuyo en la llegada
+      eye[1]=dronAlto(eye,tgt,gHc,me.y); return {eye,tgt,fov:50}; }
     if(S.camMode===1){ const e0=at(-15), w=at(26); return {eye:[e0.x,e0.y+13,e0.z],tgt:[w.x,w.y,w.z],fov:55+6*cs.fv}; }          // v202: alta (como un dron, de atrás y de arriba)
     if(S.camMode===3){ const e0=at(6.5), w=at(0); return {eye:[e0.x,e0.y+1.7,e0.z],tgt:[w.x,w.y+.85,w.z],fov:55}; }        // v204: frontal (de frente, mirándote)
     if(S.camMode===4) return camDron(S,at,gHc);                                                                                  // v204: dron (tomas que se encadenan, como Kayak)
@@ -4657,7 +4685,7 @@ let CAMSM=null;   // v217: estado de la cámara (resorte, apertura, acercamiento
 const POSE=new Map();
 function pose(o,pitch,vv){
   const key=o.key||'x', now=performance.now(); let p=POSE.get(key);
-  if(!p||now<p.t||now-p.t>3000){ p={st:0,ef:.3,dr:0,sTg:0,t:now}; POSE.set(key,p); while(POSE.size>40) POSE.delete(POSE.keys().next().value); }
+  if(!p||now<p.t||now-p.t>3000){ p={st:0,ef:.3,dr:0,sTg:0,br:0,up:0,finT:0,t:now}; POSE.set(key,p); while(POSE.size>40) POSE.delete(POSE.keys().next().value); }
   const dt=Math.min(.25,(now-p.t)/1000); p.t=now;
   const gr=Math.tan(pitch)/EXAG, rel=(o.w!=null&&o.ftp>0)?o.w/o.ftp:null;   // pendiente real (la dibujada va ×EXAG) y vatios respecto del FTP
   const ef=rel!=null?Math.max(0,Math.min(1,(rel-.5)/.75)):Math.max(0,Math.min(1,.25+gr*7));
@@ -4666,6 +4694,10 @@ function pose(o,pitch,vv){
   else if(rel!=null?(rel>1.4||(gr>.07&&rel>.85)):gr>.09) p.sTg=1;
   const drT=vv>11.5&&!p.sTg?1:0, k=tau=>1-Math.exp(-dt/tau);
   p.st+=(p.sTg-p.st)*k(.45); p.ef+=(ef-p.ef)*k(1.2); p.dr+=(drT-p.dr)*k(.8);
+  // v220: 🏁 pasó la meta: se sienta derecho y levanta los brazos unos segundos
+  if(o.fin){ if(!p.finT) p.finT=now; } else p.finT=0;
+  const brT=p.finT&&now-p.finT<6500?1:0; p.br+=(brT-p.br)*k(brT?.35:.6); p.up+=((p.finT?1:0)-p.up)*k(.5);
+  if(p.finT){ p.st*=1-k(.2); p.dr*=1-k(.2); }
   return p;
 }
 function draw(ctx,w,h,S){
@@ -4766,7 +4798,11 @@ precision mediump float;
 const VS_MESH=`attribute vec3 aPos;attribute vec3 aNor;attribute vec3 aCol;attribute float aPh;
 uniform mat4 uVP;uniform mat4 uModel;uniform float uTime;
 varying vec3 vW;varying vec3 vN;varying vec3 vC;
-void main(){vec3 p=aPos;if(aPh>0.0){p.y+=0.07*max(0.0,sin(uTime*3.0+aPh*40.0));}
+void main(){vec3 p=aPos;
+ if(aPh>=2.0||aPh<-0.5){float ph=aPh>=2.0?aPh-2.0:0.0;if(ph>0.0)p.y+=0.07*max(0.0,sin(uTime*3.0+ph*40.0));
+  float a=atan(p.z,p.x),on=smoothstep(0.1,0.45,sin(uTime*0.07+0.6));p.y+=0.5*on*pow(max(0.0,cos(a-uTime*0.75)),14.0);
+  if(aPh<-0.5){float u=-aPh-1.0;p+=aNor*sin(uTime*5.0+aPos.x*0.7+aPos.z*0.5-u*3.5)*0.2*u;}}
+ else if(aPh>0.0){p.y+=0.07*max(0.0,sin(uTime*3.0+aPh*40.0));}
  vec4 w=uModel*vec4(p,1.0);vW=w.xyz;vN=mat3(uModel)*aNor;vC=aCol;gl_Position=uVP*w;}`;
 const FS_MESH=PREC+`varying vec3 vW;varying vec3 vN;varying vec3 vC;
 uniform vec3 uTint,uSunDir,uSunCol,uAmbT,uAmbB,uFog,uCam,uLampCol;
@@ -4913,13 +4949,21 @@ function buildWorld(indoor,crowdFill){
     if(indoor)gQuad([P(sa,LW,top),P(sa,LW,0,CEIL),P(sb,LW,0,CEIL),P(sb,LW,top)],[.20,.22,.27],inw);
     else gQuad([P(sa,LW,top),P(sa,LW,0,0),P(sb,LW,0,0),P(sb,LW,top)],[.46,.47,.50],inw);}
   /* público: cuerpo y cabeza por persona, luz horneada una sola vez */
+  const FLAGS=[[[.45,.72,.92],[.97,.97,.97],[.45,.72,.92]],[[.1,.25,.65],[.98,.82,.1],[.85,.12,.15]],[[.85,.12,.15],[.97,.97,.97],[.85,.12,.15]],[[.1,.45,.25],[.97,.97,.97],[.8,.15,.15]],[[.98,.82,.1],[.15,.15,.15],[.85,.12,.15]]];
   const rr=hrnd;
   for(let r=0;r<NR;r++){const Lr=LS+RD*(r+0.5),hh=H0+RH*r;
     for(let s=0;s<G.total;s+=0.75){const k=r*1000+s*1.37;if(rr(k)>crowdFill*0.88)continue;
       const pc=s+rr(k+1)*0.5,F=fr(pc),c0=P(pc,Lr,hh+0.55),bc=[c0[0]-F.o[0]*0.05,c0[1],c0[2]-F.o[2]*0.05];
-      const kf=indoor?bakeL(bc,[0,0.8,0.2])*0.92:1,sh=CROWD[Math.floor(rr(k+3)*CROWD.length)],sk=SKIN[Math.floor(rr(k+5)*SKIN.length)],ph=rr(k+7)<0.28?0.2+rr(k+9):0;
+      const kf=indoor?bakeL(bc,[0,0.8,0.2])*0.92:1,sh=CROWD[Math.floor(rr(k+3)*CROWD.length)],sk=SKIN[Math.floor(rr(k+5)*SKIN.length)],ph=2+(rr(k+7)<0.28?0.2+rr(k+9):0);   // v220: ph ≥ 2 = público (hace la ola en el sombreador)
       gOBox(bc,F.f,up,F.o,0.42,0.55,0.28,sh,ph,kf);
-      gOBox([bc[0]-F.o[0]*0.04,bc[1]+0.43,bc[2]-F.o[2]*0.04],F.f,up,F.o,0.2,0.22,0.2,sk,ph,kf);}}
+      gOBox([bc[0]-F.o[0]*0.04,bc[1]+0.43,bc[2]-F.o[2]*0.04],F.f,up,F.o,0.2,0.22,0.2,sk,ph,kf);
+      // v220: 🚩 algunos agitan una bandera (palo + paño en franjas; el paño flamea en el sombreador: aPh = −1 − distancia al palo)
+      if(rr(k+11)<0.05){ const hd=[bc[0]-F.o[0]*0.04+F.f[0]*0.22,bc[1]+0.3,bc[2]-F.o[2]*0.04+F.f[2]*0.22], FB=FLAGS[Math.floor(rr(k+13)*FLAGS.length)], sg=rr(k+15)<.5?1:-1;
+        gOBox([hd[0],hd[1]+0.55,hd[2]],F.f,up,F.o,0.03,1.1,0.03,[.75,.72,.65],2,kf);
+        const NU=5,top=hd[1]+1.08,Hf=0.5,Lf=0.75;
+        for(let iu=0;iu<NU;iu++)for(let j=0;j<3;j++){const u0=iu/NU,u1=(iu+1)/NU,y0=top-Hf*(j+1)/3,y1=top-Hf*j/3,c=FB[j],q=(u,y)=>[hd[0]+F.f[0]*sg*Lf*u,y,hd[2]+F.f[2]*sg*Lf*u];
+          const b=CUR.g.v.length/10, n=F.o; pv(q(u0,y0),n,c,-1-u0,kf);pv(q(u1,y0),n,c,-1-u1,kf);pv(q(u1,y1),n,c,-1-u1,kf);pv(q(u0,y1),n,c,-1-u0,kf);
+          CUR.g.i.push(b,b+1,b+2,b,b+2,b+3);CUR.chk();} } }}
   if(indoor){
     const maxR=G.R+LW+2,xm=G.straight/2+maxR;
     for(let ix=0;ix<24;ix++)for(let iz=0;iz<12;iz++){const x0=-xm+2*xm*ix/24,x1=-xm+2*xm*(ix+1)/24,z0=-maxR+2*maxR*iz/12,z1=-maxR+2*maxR*(iz+1)/12;
@@ -5963,11 +6007,36 @@ function finishRide(){
   else $("sMetrics").innerHTML="";
   $("sZones").innerHTML=sessAnalysisHtml(session);
   $("ride").classList.add("hidden");$("summary").classList.remove("hidden");
+  try{ llegadaRepe(); }catch(e){ log("🏁 Repetición de la llegada: "+e.message,"#f85149"); }   // v220
   sendGrade(0);
   if($("modeSel").value==="gpx") populateGpxGhosts();
   if(session.isFtpTest && elapsed>=1000){ const ftp=Math.round(0.95*avgP);
     setTimeout(()=>{ if(confirm("Test de 20 min terminado.\nPotencia media: "+Math.round(avgP)+" W\nFTP estimado (95%): "+ftp+" W\n¿Guardarlo como tu FTP?")){ $("ftp").value=ftp; saveCfg(); } },400); }
   log("Sesión terminada y guardada");
+}
+/* v220: 🎬 repetición de la llegada (issue #1, punto 6): al terminar una ruta, arriba del resumen, los últimos segundos con el dron
+   (como iban de verdad, sacados de las muestras) y después el dron dando la vuelta mientras levantás los brazos bajo el arco. Solo dibujo. */
+let LLEG=null;
+function llegadaRepe(){
+  const box=$("llegadaBox"); if(!box) return; box.classList.add("hidden"); if(LLEG&&LLEG.raf) cancelAnimationFrame(LLEG.raf); LLEG=null;
+  if(mode!=="gpx"||!fname||points.length<2||!glRutaOn()||glVivoFalla||distanceM<total-1) return;
+  const sm=(session&&session.samples||[]).filter(x=>isFinite(x.d)&&isFinite(x.t)), tEnd=elapsed, dEnd=total;
+  const tr=sm.filter(x=>x.t>=tEnd-9); tr.push({t:tEnd,d:dEnd,c:curCad||0,p:curPower||0});
+  if(tr.length<2){ const vf=Math.max(4,v||6); tr.unshift({t:tEnd-6,d:dEnd-vf*6,c:85,p:0}); }
+  const t0=tr[0].t, A=tEnd-t0, cv=$("llegadaCv"), sc0=sceneAt(fname,dEnd), ex=glRutaExtra(fname,sc0);
+  box.classList.remove("hidden"); const W=cv.clientWidth||Math.min(720,window.innerWidth-24), H=Math.round(W*240/356), dpr=Math.min(2,window.devicePixelRatio||1);
+  cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); cv.style.height=H+"px"; const ctx=cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0);
+  const at=t=>{ let i=1; while(i<tr.length-1&&tr[i].t<t) i++; const a=tr[i-1], b=tr[i], u=Math.max(0,Math.min(1,(t-a.t)/Math.max(.01,b.t-a.t))); return {d:a.d+(b.d-a.d)*u,c:a.c+(b.c-a.c)*u,p:a.p+(b.p-a.p)*u}; };
+  const DUR=A+6; let crank=0, last=performance.now(); LLEG={t:last,raf:0};
+  const paso=()=>{ if(!LLEG||$("summary").classList.contains("hidden")){ LLEG=null; return; }
+    const now=performance.now(), dt=Math.min(.1,(now-last)/1000); last=now; const t=(now-LLEG.t)/1000, q=t<A?at(t0+t):{d:dEnd,c:0,p:0};
+    crank+=2*Math.PI*(q.c||0)/60*dt; const vv=t<A?Math.max(0,(at(t0+t+.5).d-at(t0+t-.5).d)):0;
+    const ok=GLR.draw(ctx,W,H,{key:"v|"+fname+"|"+total,d:Math.min(dEnd,q.d),total,w:q.p,ftp:ftpVal(),bFn:bearingAt,eFn:eleAt,sc:sceneSuave(fname,q.d,sceneAt(fname,q.d)),scFn:dd=>sceneAt(fname,Math.max(0,dd)),estilo:ex.estilo,camMode:4,orbita:t>=A?(t-A)*.6:null,crank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,geo:ex.geo,luz:ex.luz,v:vv,riders:[]});
+    if(!ok){ box.classList.add("hidden"); LLEG=null; return; }
+    ctx.font="700 13px system-ui"; ctx.fillStyle="rgba(4,7,10,.6)"; ctx.fillRect(8,8,104,22); ctx.fillStyle="#ffd33d"; ctx.fillText("🎬 Tu llegada",14,24);
+    if(t<DUR) LLEG.raf=requestAnimationFrame(paso); else LLEG.raf=0; };
+  LLEG.raf=requestAnimationFrame(paso);
+  $("llegadaOtra").onclick=()=>{ try{ llegadaRepe(); }catch(e){ log("🏁 Repetición de la llegada: "+e.message,"#f85149"); } };
 }
 const PRUNE_DAYS=90, PRUNE_INFO_KEY="bici_prune_info";
 // Vacía el array samples de UNA sesión, conservando antes su mejor 20' de potencia y de pulso —
@@ -6614,8 +6683,10 @@ function drawRepRoad(st){
   if(repRouteName&&glRutaOn()&&!glRepFalla){
     const sc=sceneAt(repRouteName,camD), ex=glRutaExtra(repRouteName,sc), tot=replayRoute.dist[replayRoute.dist.length-1];
     const others=st.filter(x=>x.r!==camRacer&&x.d-camD>=-glCamAtrasM());
-    const riders=others.map(x=>({s:x.d-camD,lat:1.1*laneSignFor(x.r),color:x.r.color,crank:x.r.crank,w:x.p}));
-    if(GLR.draw(ctx,w,h,{key:"r|"+repRouteName+"|"+tot,d:camD,total:tot,w:cam.p,ftp:ftpVal(),bFn:d=>bearingRoute(replayRoute,d),eFn:d=>eleRoute(replayRoute,d),sc:sceneSuave(repRouteName,camD,sc),scFn:dd=>sceneAt(repRouteName,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:camRacer.crank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,geo:ex.geo,luz:ex.luz,riders,jersey:camRacer.color})){
+    const LA=peloton("rep",st.map(x=>x.r===camRacer?{id:repRacers.indexOf(x.r),d:x.d,fijo:0,largo:9}:{id:repRacers.indexOf(x.r),d:x.d,lat0:1.1*laneSignFor(x.r)}));   // v220: pelotón
+    const riders=others.map(x=>({s:x.d-camD,lat:LA.get(repRacers.indexOf(x.r)),color:x.r.color,crank:x.r.crank,w:x.p,id:"c"+repRacers.indexOf(x.r),fin:x.d>=tot-.5}));
+    if(camD>=tot-.5){ if(!repFinT||repFinR!==camRacer){ repFinT=performance.now(); repFinR=camRacer; } } else repFinT=0;   // v220: 🏁 llegada: el dron da vueltas
+    if(GLR.draw(ctx,w,h,{key:"r|"+repRouteName+"|"+tot,d:camD,orbita:repFinT?(performance.now()-repFinT)/1000*.5:null,total:tot,w:cam.p,ftp:ftpVal(),bFn:d=>bearingRoute(replayRoute,d),eFn:d=>eleRoute(replayRoute,d),sc:sceneSuave(repRouteName,camD,sc),scFn:dd=>sceneAt(repRouteName,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:camRacer.crank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,geo:ex.geo,luz:ex.luz,riders,jersey:camRacer.color})){
       const pr=GLR.proj(); glMarcas(ctx,others.map((x,i)=>{ const p=pr[i]; if(!p) return null; const g=Math.round(x.d-camD); return {x:p.x,y:p.y,color:x.r.color,txt:(g>=0?"+":"")+g+" m",gap:g}; }));   // v206
       return; }
     if(!GLR.ok()) glRepFalla=true;
@@ -8173,10 +8244,50 @@ function salaOtros(){ const out=[], now=performance.now();
     out.push({id:p.id,nombre:p.nombre,color:p.color,d,v:q.v,w:q.w,c:q.c,hr:q.hr,q,sinSenal:viejo>8,fin:p.fin}); }
   return out; }
 function salaAdelante(){ let best=null; for(const o of salaOtros()){ if(o.fin||o.sinSenal) continue; const g=o.d-distanceM; if(g>0&&(best==null||g<best)) best=g; } return best; }
-// los demás, para la vista 3D: distancia relativa, carril y pedaleo según su cadencia
-function salaRiders(dNow,dt){ const L=[1.1,-1.1,2.1,-2.1,.4,-.4,2.8,-2.8,1.6], out=[];
-  salaOtros().forEach((o,i)=>{ o.q.crank=(o.q.crank||0)+(o.sinSenal||o.q.s?0:2*Math.PI*(o.c||0)/60*dt); out.push({s:o.d-dNow,lat:L[i%L.length],color:o.color,crank:o.q.crank,nombre:o.nombre,w:o.w,v:o.v,id:o.id}); });
+// v220: 🚴‍♂️🚴‍♀️ PELOTÓN (Hugo, 24-dic, "Vamos por el 1": lo que quedaba del issue #1, punto 5). Antes cada rival iba en un carril fijo (±1,1 m, ±2,1 m…).
+// Ahora cada uno busca la rueda del que tiene adelante (a menos de 14 m), se abre para pasarlo si viene más rápido, nunca se encima con otro
+// (1,9 m de largo y 0,75 m de ancho por bici) y se mueve de costado de a poco (como mucho 1,2 m/s). Solo cambia el dibujo: las distancias y
+// el rebufo siguen siendo los de siempre. `fijo`: el que lleva la cámara queda en su lugar; `largo` (m hacia atrás): espacio que nadie ocupa
+// en su línea (detrás tuyo está la cámara de atrás: los demás van medio costado, en escalón). La velocidad la saca de cómo avanza cada uno.
+const PELO=new Map();
+function peloton(clave,lista){   // lista: [{id,d,fijo?,lat0?,largo?}] → Map id → metros al costado (+ derecha)
+  const now=performance.now(); let E=PELO.get(clave);
+  if(!E||now<E.t||now-E.t>2000){ E={t:now,m:new Map()}; PELO.set(clave,E); while(PELO.size>6) PELO.delete(PELO.keys().next().value); }
+  const dt=Math.min(.25,(now-E.t)/1000); E.t=now;
+  const LIM=2.4, LARGO=1.9, ANCHO=.75, PASO=14, out=new Map(), ya=[];
+  for(const o of lista){ let s=E.m.get(o.id);
+    if(!s){ s={lat:o.fijo!=null?o.fijo:(o.lat0!=null?o.lat0:.9),d:o.d,v:0,lado:(o.lat0||0)<0?-1:1}; E.m.set(o.id,s); }
+    if(dt>0){ const vi=(o.d-s.d)/dt; if(isFinite(vi)&&Math.abs(vi)<40) s.v+=(vi-s.v)*(1-Math.exp(-dt/1.2)); } s.d=o.d; o._s=s; }
+  for(const k of [...E.m.keys()]) if(!lista.some(o=>o.id===k)) E.m.delete(k);
+  const L=lista.slice().sort((a,b)=>b.d-a.d);
+  for(const o of L){ const s=o._s;
+    if(o.fijo!=null){ s.lat=o.fijo; out.set(o.id,s.lat); ya.push({d:o.d,lat:s.lat,v:s.v,largo:o.largo||LARGO}); continue; }
+    // la rueda: el más cercano adelante, prefiriendo el que va en tu misma línea
+    let w=null; for(const p of ya){ const g=p.d-o.d; if(g<LARGO||g>PASO) continue; const sc=g+6*Math.abs(p.lat-s.lat); if(!w||sc<w.sc) w={g,lat:p.lat,v:p.v,sc}; }
+    let obj;
+    if(!w) obj=s.lat+(.9-s.lat)*Math.min(1,dt*.15);                                   // solo: de a poco hacia la derecha del camino
+    else if(s.v-w.v>.4&&w.g<7) obj=w.lat+s.lado*1.0;                                   // viene más rápido: se abre para pasar
+    else obj=w.lat;                                                                     // a rueda
+    // sin encimarse: con los que están a su altura (o en el espacio de atrás de la cámara) deja 0,75 m de costado
+    const choca=x=>ya.some(p=>{ const g=p.d-o.d; return g>=-.3&&g<(p.largo||LARGO)&&Math.abs(p.lat-x)<ANCHO; })||Math.abs(x)>LIM;
+    if(choca(obj)){ let best=null; const cand=[obj];
+      for(const p of ya){ const g=p.d-o.d; if(g>=-.3&&g<(p.largo||LARGO)) cand.push(p.lat+ANCHO+.01,p.lat-ANCHO-.01); }
+      for(const c of cand){ const cc=Math.max(-LIM,Math.min(LIM,c)); if(choca(cc)) continue; const sc=Math.abs(cc-obj)+(Math.sign(cc-obj)===s.lado?0:.3)+Math.abs(cc-s.lat)*.2; if(!best||sc<best.sc) best={x:cc,sc}; }
+      if(best){ if(Math.abs(best.x-obj)>.05) s.lado=best.x>obj?1:-1; obj=best.x; } }
+    obj=Math.max(-LIM,Math.min(LIM,obj));
+    const mv=(obj-s.lat)*(1-Math.exp(-dt/.7)); let nl=s.lat+Math.max(-1.2*dt,Math.min(1.2*dt,mv));
+    // no atravesar a nadie que esté a su altura: se frena del lado en que está
+    for(const p of ya){ const g=p.d-o.d; if(!(g>=-.3&&g<(p.largo||LARGO))) continue; const ld=s.lat>=p.lat?1:-1, lim=p.lat+ld*ANCHO;
+      if(Math.abs(s.lat-p.lat)>=ANCHO-.02&&(ld>0?nl<lim:nl>lim)) nl=lim; }
+    s.lat=nl;
+    out.set(o.id,s.lat); ya.push({d:o.d,lat:s.lat,v:s.v,largo:LARGO}); }
   return out; }
+// los demás, para la vista 3D: distancia relativa, carril y pedaleo según su cadencia
+function salaRiders(dNow,dt,extra){ const L=[1.1,-1.1,2.1,-2.1,.4,-.4,2.8,-2.8,1.6], out=[], ot=salaOtros();
+  // v220: carril de pelotón (vos fijo en el medio; `extra` = el fantasma, si hay)
+  const LA=peloton("sala",[{id:"yo",d:dNow,fijo:0,largo:9},...(extra||[]),...ot.map((o,i)=>({id:o.id,d:o.d,lat0:L[i%L.length]}))]);
+  ot.forEach((o,i)=>{ o.q.crank=(o.q.crank||0)+(o.sinSenal||o.q.s?0:2*Math.PI*(o.c||0)/60*dt); out.push({s:o.d-dNow,lat:LA.has(o.id)?LA.get(o.id):L[i%L.length],color:o.color,crank:o.q.crank,nombre:o.nombre,w:o.w,v:o.v,id:o.id,fin:!!(o.fin&&o.fin.completo)}); });
+  out.lat=LA; return out; }
 function salaHud(){ const e=$("salaHud"); if(!e) return;
   const on=salaEnCarrera(); e.classList.toggle("hidden",!on); if(!on) return;
   const yo={nombre:"Vos",color:(SALA.gente.find(x=>x.id===SALA.yo)||{}).color||"#4cc2ff",d:distanceM,w:curPower|0,hr:curHR|0,yo:true}, L=[yo,...salaOtros()].sort((a,b)=>(b.fin&&b.fin.completo?1e9-b.fin.tiempo:b.d)-(a.fin&&a.fin.completo?1e9-a.fin.tiempo:a.d));
