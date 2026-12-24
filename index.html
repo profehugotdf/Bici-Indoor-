@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bici Indoor · v216</title>
+<title>Bici Indoor · v217</title>
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#273040;
@@ -121,7 +121,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Bici Indoor · v216</h1>
+  <h1>Bici Indoor · v217</h1>
   <p class="sub">Rodillo FE-C + recorrido o modo libre. Corré contra tu fantasma.</p>
   <!-- v213: aviso cuando la app se abrió adentro de WhatsApp (u otra app): ahí no hay Bluetooth ni USB -->
   <div id="appAjena" class="card hidden" style="border-color:#f0883e">
@@ -855,6 +855,13 @@ function bigPersist(k,v){
     tx.onerror=tx.onabort=()=>{ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+((tx.error&&tx.error.message)||"error"),"#f85149"); } };
   }catch(e){ if(!bigWriteErrLogged){ bigWriteErrLogged=true; log("No pude guardar en la base interna: "+e.message,"#f85149"); } }
 }
+// v217: 🎥🌤️ (Hugo, 24-dic, issue #1: "Vamos por el 3 y 4").
+//   3) Sensación de velocidad (vista WebGL de rutas): la imagen se abre un poco con la velocidad (52°→61° atrás, 68°→76° en primera persona), la cámara de atrás te
+//      sigue con un resorte (en las curvas se abre), vibra en tierra o empedrado y en el sprint final (últimos 400 m, >110 % del FTP) se acerca. `CAMSM`.
+//   4) Paisaje vivo: sombras de nubes que se corren por el suelo (uCl, según lo nublado del clima), brisa suave siempre (los árboles nunca quedan duros),
+//      bandadas de pájaros que dan vueltas y aletean, y la luz según la hora real y el lugar de la ruta (`solPos`, `solRuta`): amanecer y atardecer naranjas,
+//      noche con estrellas, luz azulada, faroles, luces del túnel, ventanas y la luz trasera prendidas (aSw.x<0 = luz propia). Botón "🕒 Luz: hora real /
+//      ☀️ siempre de día" junto a las cámaras (`bici_gl_hora`). El pasto que se mueve quedó para más adelante (sería mucho para el teléfono).
 // v216: 🎞️🚴 animaciones (Hugo, 24-dic, de la propuesta del issue #1 eligió "Vamos por la 1 y 2").
 //   1) Fluidez: la vista 3D de rutas rearmaba todo el paisaje en cada cuadro (~22 ms de cálculo por cuadro en la prueba). Ahora `construir` lo arma una vez
 //      cada 60 m (REB), lo deja en la placa de video y en cada cuadro `frame` arma solo los ciclistas y la cámara (~1 ms). Los árboles se mecen con el viento
@@ -1914,7 +1921,10 @@ function glCamFila(id){ const el=$(id); if(!el) return; el.innerHTML="";
   el.style.flexWrap="wrap";
   GL_CAM_ORDEN.forEach(k=>{ const [ic,tx]=GL_CAMS[k], b=document.createElement("button"); b.type="button"; b.className="glCamBtn"; b.dataset.k=k; b.textContent=ic+" "+tx;
     b.style.cssText="flex:1 1 30%;min-height:40px;padding:6px 4px;font-size:13px"; b.onclick=()=>glCamPoner(k); el.appendChild(b); });
+  { const b=document.createElement("button"); b.type="button"; b.className="glHoraBtn"; b.style.cssText="flex:1 1 30%;min-height:40px;padding:6px 4px;font-size:13px";   // v217: luz de la hora real o siempre de día
+    b.onclick=()=>{ try{ localStorage.setItem(GL_HORA_KEY,glHoraReal()?"dia":"real"); }catch(e){ msg("No pude guardar el ajuste: "+e.message); } glHoraBtns(); glCamPoner(glCamVal); }; el.appendChild(b); glHoraBtns(); }
   glCamPoner(glCamVal); }
+function glHoraBtns(){ document.querySelectorAll(".glHoraBtn").forEach(b=>{ b.textContent=glHoraReal()?"🕒 Luz: hora real":"☀️ Luz: siempre de día"; }); }
 function glRutaOn(){ try{ return localStorage.getItem(GL_RUTA_KEY)!=="0"; }catch(e){ return true; } }
 let scenePrevRAF=null, scenePrevLast=0, scenePrevPlaying=false, scenePrevCrank=0, scenePrevFrame=0;
 const SCENE_PREV_SPEED=25/3.6;
@@ -1988,8 +1998,22 @@ function marFn(name){ if(!name) return null; let M=MAR.rutas[name];
   return d=>{ const k=Math.max(0,Math.min(M.n-1,d/MAR.SP)), i0=Math.floor(k), i1=Math.min(M.n-1,i0+1), t=k-i0, o=[0,0];
     for(let si=0;si<2;si++){ const a=M.r[i0*2+si], b=M.r[i1*2+si]; o[si]=a>0&&b>0?a+(b-a)*t:(t<.5?a:b); } return o; }; }
 function marDiag(name){ const M=MAR.rutas[name]; return M?"🌊 "+M.estado:""; }
+/* v217: ☀️ dónde está el sol: hora de ahora y lugar del comienzo de la ruta (fórmula astronómica simple, alcanza para el dibujo). az: desde el norte hacia el este;
+   el: altura sobre el horizonte (radianes). Con "Luz: siempre de día" (bici_gl_hora = "dia") queda como antes: sol fijo a 42°. */
+const GL_HORA_KEY="bici_gl_hora";
+function glHoraReal(){ try{ return localStorage.getItem(GL_HORA_KEY)!=="dia"; }catch(e){ return true; } }
+function solPos(lat,lon,t){ const r=Math.PI/180, d=(t-946728000000)/86400000;
+  const g=(357.529+0.98560028*d)*r, q=280.459+0.98564736*d, L=(q+1.915*Math.sin(g)+0.020*Math.sin(2*g))*r, e=(23.439-0.00000036*d)*r;
+  const RA=Math.atan2(Math.cos(e)*Math.sin(L),Math.cos(L)), dec=Math.asin(Math.sin(e)*Math.sin(L));
+  const GMST=((18.697374558+24.06570982441908*d)%24+24)%24, H=(GMST*15+lon)*r-RA, la=lat*r;
+  const el=Math.asin(Math.sin(la)*Math.sin(dec)+Math.cos(la)*Math.cos(dec)*Math.cos(H));
+  const az=Math.atan2(-Math.sin(H),Math.tan(dec)*Math.cos(la)-Math.sin(la)*Math.cos(H)); return {az:(az+2*Math.PI)%(2*Math.PI),el}; }
+const solLugar={};
+function solRuta(name){ if(!(name in solLugar)){ let p=null; try{ const g=routeGeoFor(name); p=g&&g.pts&&g.pts[0]&&isFinite(g.pts[0].lat)?{lat:g.pts[0].lat,lon:g.pts[0].lon}:null; }catch(e){ console.warn(e); } solLugar[name]=p; }
+  const p=solLugar[name]; return p?solPos(p.lat,p.lon,Date.now()):null; }
 function glRutaExtra(name,sc){ const rx=routeExtra(name), land=realLandOn(); let LD=null;
   const Wv=(wxActivo()&&name===fname&&state!=="idle")?WX:null; luzCuadro(0,400,Wv); const luz={az:LUZ.az,k:sc.decor==="stands"&&parseInt(sc.sky[0].slice(1,3),16)<60?LUZ.k*0.2:LUZ.k};
+  if(glHoraReal()&&sc.decor!=="stands"){ const so=solRuta(name); if(so){ luz.az=so.az; luz.el=so.el; luz.k*=Math.max(0,Math.min(1,(so.el+.05)/.2)); } }   // v217: de noche sin sol (sin sombras)
   if(land){ const LB=landDeRuta(name,rx&&rx.land); if(LB) LD=Object.assign({},LB,{map:dd=>mirrorD(name,dd)}); }
   return {estilo:casaEstilo(name), luz, wx:Wv?{W:Wv,t:performance.now()/1000}:null, land:LD, gs:land&&rx&&rx.ground?(dd=>groundSides(rx,Math.max(0,dd),sc)):null, hz:land&&rx&&rx.hz?rx.hz:null, infra:rx&&rx.infra&&rx.infra.length?(dd=>infraEn(name,Math.max(0,dd))):null, lin:rx&&rx.lin&&rx.lin.length?((a,b)=>linEn(name,a,b)):null, cost:land&&rx&&rx.cost?(dd=>costEn(name,Math.max(0,dd))):null, mar:land?marFn(name):null}; }   // v209: + mar lejano
 function drawScenePreview(){
@@ -3782,7 +3806,7 @@ function drawRoad(){
       // v210: los de la sala en vivo
       const tN=performance.now(), dtS=SALA.tDraw?Math.min(.2,(tN-SALA.tDraw)/1000):0; SALA.tDraw=tN;
       const salaR=salaEnCarrera()?salaRiders(dNow,dtS).filter(r=>r.s>=-glCamAtrasM()):[], nG=riders.length; riders.push(...salaR);
-      if(GLR.draw(ctx,w,h,{key:"v|"+fname+"|"+total,d:dNow,w:curPower||0,ftp:ftpVal(),bFn:bearingAt,eFn:eleAt,sc:sceneSuave(fname,dNow,sc),scFn:dd=>sceneAt(fname,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:roadCrank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,luz:ex.luz,wx:ex.wx,v:v,riders})){
+      if(GLR.draw(ctx,w,h,{key:"v|"+fname+"|"+total,d:dNow,total,w:curPower||0,ftp:ftpVal(),bFn:bearingAt,eFn:eleAt,sc:sceneSuave(fname,dNow,sc),scFn:dd=>sceneAt(fname,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:roadCrank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,luz:ex.luz,wx:ex.wx,v:v,riders})){
         if(ghost){ const gap=Math.round(dNow-gNow), ahead=gap>=0;
           if(nG){ const p=GLR.proj()[0]; if(p) glMarcas(ctx,[{x:p.x,y:p.y,color:"#9fb0c0",gap}]); }   // v206: solo el puntito (la distancia va arriba)
           const lbl=(ahead?"+":"−")+Math.abs(gap)+" m "+(ahead?"adelante":"atrás");
@@ -3833,11 +3857,19 @@ function drawRoad(){
 const GLR=(()=>{'use strict';
 // v216: aSw = (cuánto se mece este vértice con el viento, fase) y uWind = (dirección x, dirección z, tiempo): los árboles se mecen en la placa de video,
 // así el paisaje se arma una sola vez por tramo y no en cada cuadro
-const VS='attribute vec3 aPos;attribute vec3 aNor;attribute vec3 aCol;attribute vec2 aSw;uniform mat4 uVP;uniform vec3 uSun;uniform float uL;uniform vec3 uWind;varying vec3 vC;varying float vD;'+
- 'void main(){vec3 P=aPos;if(aSw.x>0.0){float g=0.65+0.35*sin(uWind.z*1.9+aSw.y)+0.25*sin(uWind.z*0.7+aSw.y*1.7);P.xz+=uWind.xy*aSw.x*g;}vec4 p=uVP*vec4(P,1.0);gl_Position=p;vD=p.w;vec3 n=normalize(aNor);float d=max(dot(n,uSun),0.0);float up=0.5+0.5*n.y;float lit=0.46+0.14*up+0.52*d;float l=min(1.0,mix(0.80+0.08*up,lit,uL));vC=aCol*l;}';
+// v217: uO = (dónde está el comienzo del tramo en el mundo: x, z; tiempo), uCl = cuánto oscurecen las sombras de las nubes, uTint = color y fuerza de la luz
+// (amanecer, atardecer, noche). aSw.x < 0 = luz propia (faroles, luces del túnel, ventanas de noche): no la afectan el sol ni las nubes.
+const VS='attribute vec3 aPos;attribute vec3 aNor;attribute vec3 aCol;attribute vec2 aSw;uniform mat4 uVP;uniform vec3 uSun;uniform float uL;uniform vec3 uWind;uniform vec3 uO;uniform float uCl;uniform vec3 uTint;varying vec3 vC;varying float vD;'+
+ 'float nube(vec2 a){return sin(a.x*0.0061+1.3)*sin(a.y*0.0053+0.4)+0.55*sin(a.x*0.0137-a.y*0.0119+2.1);}'+
+ 'void main(){vec3 P=aPos;if(aSw.x>0.0){float g=0.65+0.35*sin(uWind.z*1.9+aSw.y)+0.25*sin(uWind.z*0.7+aSw.y*1.7);P.xz+=uWind.xy*aSw.x*g;}vec4 p=uVP*vec4(P,1.0);gl_Position=p;vD=p.w;'+
+ 'if(aSw.x<0.0){vC=aCol;return;}'+
+ 'vec3 n=normalize(aNor);float d=max(dot(n,uSun),0.0);float up=0.5+0.5*n.y;float lit=0.46+0.14*up+0.52*d;float l=min(1.0,mix(0.80+0.08*up,lit,uL));'+
+ 'if(uCl>0.0){vec2 a=P.xz+uO.xy-uO.z*vec2(2.2,1.3);l*=1.0-uCl*smoothstep(0.35,0.85,nube(a));}'+
+ 'vC=aCol*l*uTint;}';
 const FS='precision mediump float;varying vec3 vC;varying float vD;uniform vec3 uFog;uniform float uK;uniform float uAl;'+
  'void main(){float f=1.0-exp(-vD*uK);gl_FragColor=vec4(mix(vC,uFog,clamp(f,0.0,0.96)),uAl);}';
 let msB=0,msR=0,nR=0,cv=null,gl=null,prog=null,vbo=null,failed='',lost=false,msgs=[],q=1;
+let EMI=false;   // v217: lo que se dibuja ahora tiene luz propia (faroles, luces del túnel, ventanas de noche)
 let SWc=null;   // v216: árbol que se está dibujando (para que sus vértices se mezan): {y0,h,a,ph} o null
 const U={};
 const note=m=>{msgs.push(m);if(msgs.length>8)msgs.shift();};
@@ -3861,6 +3893,7 @@ function tri(B,a,b,c,k,fl,hint){const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=
   else if(ny<0){nx=-nx;ny=-ny;nz=-nz;}
   if(fl){nx*=1-fl;nz*=1-fl;ny=ny*(1-fl)+fl;l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;}
   const ph=SWc?SWc.ph:0;
+  if(EMI){ B.push(a[0],a[1],a[2],nx,ny,nz,k[0],k[1],k[2],-1,0,b[0],b[1],b[2],nx,ny,nz,k[0],k[1],k[2],-1,0,c[0],c[1],c[2],nx,ny,nz,k[0],k[1],k[2],-1,0); return; }
   B.push(a[0],a[1],a[2],nx,ny,nz,k[0],k[1],k[2],swv(a),ph,b[0],b[1],b[2],nx,ny,nz,k[0],k[1],k[2],swv(b),ph,c[0],c[1],c[2],nx,ny,nz,k[0],k[1],k[2],swv(c),ph);}
 // v216: cuánto se mece un vértice: nada al pie del árbol y más arriba (como antes: la copa se corre para donde sopla)
 function swv(p){ if(!SWc)return 0; let u=(p[1]-SWc.y0)/SWc.h; if(u<=0)return 0; if(u>1.2)u=1.2; return SWc.a*u*Math.sqrt(u); }
@@ -3880,7 +3913,7 @@ function init(){
   prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));
   ['aPos','aNor','aCol','aSw'].forEach((a,i)=>gl.bindAttribLocation(prog,i,a));gl.linkProgram(prog);
   if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw new Error('link: '+gl.getProgramInfoLog(prog));
-  for(const n of ['uVP','uSun','uFog','uK','uL','uAl','uWind'])U[n]=gl.getUniformLocation(prog,n);
+  for(const n of ['uVP','uSun','uFog','uK','uL','uAl','uWind','uO','uCl','uTint'])U[n]=gl.getUniformLocation(prog,n);
   vbo=gl.createBuffer();
   cv.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;CACHE.clear();note('contexto gráfico perdido');});
   cv.addEventListener('webglcontextrestored',()=>{try{lost=false;init2();note('contexto gráfico recuperado');}catch(e){failed=e.message;}});
@@ -3888,7 +3921,7 @@ function init(){
 function init2(){ // tras perder el contexto: recrea programa y buffer sin tocar el canvas
   prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));
   ['aPos','aNor','aCol','aSw'].forEach((a,i)=>gl.bindAttribLocation(prog,i,a));gl.linkProgram(prog);
-  for(const n of ['uVP','uSun','uFog','uK','uL','uAl','uWind'])U[n]=gl.getUniformLocation(prog,n);vbo=gl.createBuffer();CACHE.clear();}
+  for(const n of ['uVP','uSun','uFog','uK','uL','uAl','uWind','uO','uCl','uTint'])U[n]=gl.getUniformLocation(prog,n);vbo=gl.createBuffer();CACHE.clear();}
 const NV=11;   // v216: números por vértice (posición, normal, color, viento)
 function attrs(){ for(let i=0;i<3;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,NV*4,i*12);} gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,2,gl.FLOAT,false,NV*4,36); }
 function flush(B,VP,fog,K){   // lo que cambia en cada cuadro (los ciclistas y sus sombras)
@@ -3962,7 +3995,7 @@ function dronAlto(eye,tgt,gH,yMe){
 const REB=60, CACHE=new Map(); let VER=0;
 function firma(S,ATR){ const sc=S.sc||{}, W=S.wx&&S.wx.W, L=S.luz;
   return [S.key,ATR,VER,sc.label||'',sc.decor||'',sc.wallSide||'',sc.waterSide||'',sc.waterKind||'',sc.casas||'',!!S.scFn,!!S.land,!!S.cost,!!S.infra,!!S.lin,!!S.mar,!!S.hz,!!S.gs,S.estilo||'',
-    W?[Math.round(W.v||0),Math.round((W.dir||0)/15),W.lluvia>0?1:0,Math.round((W.nubes||0)/25)].join(','):'', L?Math.round((L.az||0)*20)+','+(L.k>.1?1:0):''].join('|'); }
+    W?[Math.round(W.v||0),Math.round((W.dir||0)/15),W.lluvia>0?1:0,Math.round((W.nubes||0)/25)].join(','):'', L?Math.round((L.az||0)*20)+','+(L.k>.1?1:0)+','+(L.el!=null?Math.round(L.el*10):'')+','+(L.el!=null&&L.el<-.05?'noche':''):''].join('|'); }
 function liberar(c){ if(c&&c.st&&c.st.gpu&&gl){ for(const k in c.st.gpu){ const g=c.st.gpu[k]; if(g&&g.b) gl.deleteBuffer(g.b); } } }
 function mundo(S){
   const ATR=(S.camMode===3||S.camMode===4)?140:16, f=firma(S,ATR), key=S.key+'|'+ATR;
@@ -3992,7 +4025,7 @@ function construir(S,DAn,REB){
   /* v189: clima (solo en tu recorrido en vivo con el clima prendido; S.wx={W,t}): nubes y velo gris en el cielo, niebla más densa con lluvia y nubes, asfalto y suelo mojados (más oscuros),
      y los árboles se mecen con el viento (la copa se corre para donde sopla, con ráfagas) */
   const W=S.wx&&S.wx.W||null, TW=S.wx?S.wx.t:0, wet=!!(W&&W.lluvia>0), gris=W?Math.min(.62,(W.nubes||0)/100*.42+(wet?.18+Math.min(.15,W.lluvia*.03):0)):0;
-  const wDir=W?(W.dir+180)*Math.PI/180:0, wAmp=W?Math.min(1,(W.v||0)/11):0;
+  const wDir=W?(W.dir+180)*Math.PI/180:0, wAmp=W?Math.min(1,(W.v||0)/11):(sc.decor==='stands'?0:.16);   // v217: sin datos del clima, una brisa suave (los árboles nunca quedan duros)
   // v216: el vaivén lo hace la placa de video (uWind): acá solo se marca cada árbol (swOn: base, alto, fuerza y fase por su lugar real) y las copas ya no se corren a mano
   const sway=()=>[0,0], swOn=(x,y,z,hh)=>{ SWc=wAmp?{y0:y,h:Math.max(1,hh),a:wAmp*hh*.07,ph:(x+Cx)*.37+(z+Cz)*.21}:null; }, swOff=()=>{ SWc=null; };
   const skyA=col(sc.sky[0]), skyB=mix(col(sc.sky[1]),[.5,.54,.58],gris*.8), gcol=tone(col(sc.ground),wet?.86:1), asf=tone(col(sc.asphalt),wet?.8:1);
@@ -4042,7 +4075,8 @@ function construir(S,DAn,REB){
     if(k<0){ for(let q=0;q<N;q+=4){const dx=px[q]-x,dz=pz[q]-z,d2=dx*dx+dz*dz;if(d2<bd){bd=d2;k=q;}} }
     return [k,bd]; };
   /* v187: luz y sombras. El sol sale de LUZ.az (rumbo absoluto) a 42° de altura; las sombras son polígonos oscuros (casco convexo del pie y la copa corridos) sobre el suelo */
-  const LZ=S.luz||{az:.55,k:1}, ELV=.74, sunV=[Math.sin(LZ.az)*Math.cos(ELV),Math.sin(ELV),Math.cos(LZ.az)*Math.cos(ELV)];
+  // v217: el sol a su altura real (S.luz.el, de la hora y del lugar); para las sombras no menos de 17° (más bajo, quedan larguísimas). NOCHE: faroles y ventanas prendidos
+  const LZ=S.luz||{az:.55,k:1}, ELV=Math.max(.3,LZ.el!=null?LZ.el:.74), NOCHE=LZ.el!=null&&LZ.el<-.05, sunV=[Math.sin(LZ.az)*Math.cos(ELV),Math.sin(ELV),Math.cos(LZ.az)*Math.cos(ELV)];
   let Sh=[]; const shOn=LZ.k>.1;
   const hull=pts=>{ pts=pts.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]); const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]); const lo=[]; for(const p of pts){ while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop(); lo.push(p); }
     const up=[]; for(let i=pts.length-1;i>=0;i--){ const p=pts[i]; while(up.length>=2&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop(); up.push(p); } lo.pop(); up.pop(); return lo.concat(up); };
@@ -4134,7 +4168,7 @@ function construir(S,DAn,REB){
         if(Math.round((Ds+i*G)/G)%5===0){ const c=P(i,0,-IP[i]/2-.5); obox(A,c,[rx[i],0,rz[i]],[0,1,0],[Math.sin(bs[i]),0,Math.cos(bs[i])],h0*2-.6,IP[i]-1,.9,[.52,.52,.5]); } }   // pila
       if(tu){ const H=5.2; for(const sg of [-1,1])quad(A,P(i,sg*(h0+.5),0),P(i+1,sg*(h1+.5),0),P(i+1,sg*(h1+.5),H),P(i,sg*(h0+.5),H),[.56,.56,.54]);
         quad(A,P(i,-(h0+.8),H),P(i,h0+.8,H),P(i+1,h1+.8,H),P(i+1,-(h1+.8),H),[.27,.27,.3]);
-        if(i%3===0)obox(A,P(i,0,H-.12),[rx[i],0,rz[i]],[0,1,0],[Math.sin(bs[i]),0,Math.cos(bs[i])],.5,.1,1.2,[1,.95,.7]); }
+        if(i%3===0){ EMI=true; obox(A,P(i,0,H-.12),[rx[i],0,rz[i]],[0,1,0],[Math.sin(bs[i]),0,Math.cos(bs[i])],.5,.1,1.2,[1,.95,.7]); EMI=false; } }
       if(IT[i]>.9&&IT[i+1]>.9&&!(i>0&&IT[i-1]>.9)){ const H=5.2; obox(A,P(i,0,H+.7),[rx[i],0,rz[i]],[0,1,0],[Math.sin(bs[i]),0,Math.cos(bs[i])],2*(h0+1.4),1.4,1.2,[.5,.5,.48]); }   // dintel de la boca
     }
     if((!vl||vl.linea)&&SS[i]<240+REB&&Math.floor(dd/8)%2===0)qR(P(i,-.07,.03),P(i,.07,.03),P(i+1,.07,.03),P(i+1,-.07,.03),[.95,.93,.78]);   // raya central
@@ -4220,15 +4254,15 @@ function construir(S,DAn,REB){
             tri(A,Pq(-hd+.4,-hl,yb),Pq(hd-.4,-hl,yb),Pq(0,-hl,yb+rh),tone(wall,.92)); tri(A,Pq(hd-.4,hl,yb),Pq(-hd+.4,hl,yb),Pq(0,hl,yb+rh),tone(wall,.92));
           } else obox(A,[x,gy+Hh+.65,z],rr,[0,1,0],fx,dep+.2,.5,len+.2,tone(wall,.7));
           // ventanas de la cara que da al camino: una banda oscura por piso
-          const vid=k===3?[.36,.38,.4]:[.3,.42,.5], pisos=k===3?1:Math.min(lv,30);
+          const vid=NOCHE?(k===3?[.5,.47,.38]:[.98,.82,.5]):(k===3?[.36,.38,.4]:[.3,.42,.5]), pisos=k===3?1:Math.min(lv,30); EMI=NOCHE&&k!==3;   // v217: de noche las ventanas tienen luz
           for(let f=0;f<pisos;f++){ const v0=f*fl+(k===2&&f===0?.3:.9), v1=f*fl+(k===2&&f===0?2.8:k===3?3.2:2.2);
             const pf=(a,yy)=>[x+rr[0]*(side*-1)*(dep/2+.04)+fx[0]*a,gy+.3+yy,z+rr[2]*(side*-1)*(dep/2+.04)+fx[2]*a];
             quad(A,pf(-len*.46,v0),pf(len*.46,v0),pf(len*.46,v1),pf(-len*.46,v1),vid); }
-          continue;
+          EMI=false; continue;
         }
         const c=lm.c[s], r=landHash(seed), ox=side*(borde+2+6*landHash(seed*1.9));
         if(vl&&(vl.farol||vl.calle&&landUrbano(vl,c))&&kc%3===0&&(side>0)===(kc%2===0)){
-          const x=w.x+w.rx*side*(borde-.4), z=w.z+w.rz*side*(borde-.4), y=gYat(x,z); obox(A,[x,y+3.5,z],[1,0,0],[0,1,0],[0,0,1],.16,7,.16,[.29,.31,.33]); obox(A,[x,y+7,z],[1,0,0],[0,1,0],[0,0,1],.5,.18,.3,[.9,.9,.8]); }
+          const x=w.x+w.rx*side*(borde-.4), z=w.z+w.rz*side*(borde-.4), y=gYat(x,z); obox(A,[x,y+3.5,z],[1,0,0],[0,1,0],[0,0,1],.16,7,.16,[.29,.31,.33]); EMI=true; obox(A,[x,y+7,z],[1,0,0],[0,1,0],[0,0,1],.5,.18,.3,NOCHE?[1,.92,.7]:[.9,.9,.8]); EMI=false; }
         if(!landUrbano(vl,c)&&vegE(c,dd,kc*3.17+side*.53)) continue;
         if(!c) continue;
         const at1=(o)=>{ const x=w.x+w.rx*side*o, z=w.z+w.rz*side*o; return [x,gYat(x,z),z]; };
@@ -4268,7 +4302,7 @@ function construir(S,DAn,REB){
     tri(A,Pq(-hd+.5,-hl+.3,yb),Pq(hd-.5,-hl+.3,yb),Pq(0,-hl+.3,yb+rh),tone(wall,.9)); tri(A,Pq(hd-.5,hl-.3,yb),Pq(-hd+.5,hl-.3,yb),Pq(0,hl-.3,yb+rh),tone(wall,.9));
     if(est!=='teja'||h1>.5){ const ch=Pq(-sg*dep*.2,len*.25,yb); obox(A,[ch[0],yb+rh*.8,ch[2]],rr,[0,1,0],fx,.7,rh*1.4,.7,est==='sur'?[.6,.6,.62]:tone(wall,.8)); }   // chimenea
     const pf=(a,yy)=>[cx+rr[0]*(-sg)*(dep/2+.04)+fx[0]*a,gy+.3+yy,cz+rr[2]*(-sg)*(dep/2+.04)+fx[2]*a];
-    for(let f=0;f<pisos;f++){ const v0=f*2.9+.9, v1=f*2.9+2.2; for(const a of [-len*.3,len*.1,len*.32]) quad(A,pf(a-.6,v0),pf(a+.6,v0),pf(a+.6,v1),pf(a-.6,v1),[.25,.32,.38]); }
+    EMI=NOCHE&&h3>.3; for(let f=0;f<pisos;f++){ const v0=f*2.9+.9, v1=f*2.9+2.2; for(const a of [-len*.3,len*.1,len*.32]) quad(A,pf(a-.6,v0),pf(a+.6,v0),pf(a+.6,v1),pf(a-.6,v1),EMI?[.98,.8,.48]:[.25,.32,.38]); } EMI=false;   // v217: casi todas con luz de noche
     if(est==='piedra'&&pisos>1) obox(A,[cx-sg*rr[0]*(dep/2+.6),gy+3.3,cz-sg*rr[2]*(dep/2+.6)],rr,[0,1,0],fx,1.2,.25,len*.7,[.42,.28,.17]);   // balcón de madera
     if(T==='normal'&&!hayCO){ const ent=(l,f)=>[w0.x+w0.rx*sg*l+fx[0]*f,w0.y-.02,w0.z+w0.rz*sg*l+fx[2]*f];                      // entrada de tierra hasta el camino
       quad(A,ent(HW+SH,-1.4),ent(HW+SH,1.4),ent(lat-dep/2,1.4),ent(lat-dep/2,-1.4),[.55,.49,.4]);
@@ -4433,7 +4467,7 @@ function construir(S,DAn,REB){
     tube([sg*.02,.9,.43],[sg*.04,.34,.5],.026,frm); }                               // horquilla
   bx(0,.95,-.14,.12,.05,.26,dark); tube([0,.9,-.13],[0,.96,-.14],.028,dark);        // sillín y tija
   bx(0,.12+.62,.14,.07,.2,.07,[.85,.2,.2]);                                         // botella en el tubo diagonal
-  bx(0,.56,-.50,.05,.07,.04,[.9,.1,.1]);                                            // luz trasera (en la vaina)
+  EMI=true; bx(0,.56,-.50,.05,.07,.04,[1,.12,.1]); EMI=false;                      // luz trasera (en la vaina; v217: con luz propia)
   // manubrio de carrera: potencia, barra y puños
   tube([0,.95,.42],[0,1.0,.5],.03,dark); bx(0,1.0,.5,.42,.03,.03,dark); for(const sg of [-1,1]){ bx(sg*.21,.95,.54,.04,.1,.04,dark); bx(sg*.21,1.0,.56,.05,.05,.1,[.15,.15,.17]); }
   // piernas: cadera fija, pie en el pedal (círculo de 17 cm alrededor del pedalier); la rodilla sale de resolver las dos barras (muslo 0,43 m, pantorrilla 0,42 m)
@@ -4468,17 +4502,47 @@ function construir(S,DAn,REB){
   (S.riders||[]).filter(q=>q.s>-(ATR-2)&&q.s<680).sort((a_,b_)=>b_.s-a_.s).forEach((q,i)=>ciclista({s:q.s,lat:q.lat||0,jer:col(q.color||'#9fb0c0'),crank:q.crank||0,v:q.v!=null?q.v:S.v,wd:(S.d||0)+q.s,w:q.w,ftp:S.ftp,key:'r'+(q.id||q.color||i)}));
   const P3=ciclista({s:0,lat:0,jer:S.jersey?col(S.jersey):[.18,.44,.62],crank,v:S.v,own:true,w:S.w,ftp:S.ftp,key:'yo'});
   const W1=S.wx&&S.wx.W||null, TW1=S.wx?S.wx.t:0, wet1=!!(W1&&W1.lluvia>0), gris1=W1?Math.min(.62,(W1.nubes||0)/100*.42+(wet1?.18+Math.min(.15,W1.lluvia*.03):0)):0, sc1=S.sc||sc;
-  const skyB1=mix(col(sc1.sky[1]),[.5,.54,.58],gris1*.8), wD1=W1?(W1.dir+180)*Math.PI/180:0;
-  const iC=Math.max(0,Math.min(N-1,Math.round((d-Ds)/G))); return {at,A,Sh,st:st_,wind:[Math.sin(wD1),Math.cos(wD1),TW1],sun:sunV,luzK:(S.luz?S.luz.k:1)*(hayInf?(1-.65*IT[iC]):1),camB:atD(d).b,cam:(()=>{
-    if(S.camMode===1){ const e0=at(-15), w=at(26); return {eye:[e0.x,e0.y+13,e0.z],tgt:[w.x,w.y,w.z],fov:55}; }          // v202: alta (como un dron, de atrás y de arriba)
+  const wD1=W1?(W1.dir+180)*Math.PI/180:.8, tNow=performance.now()/1000;
+  /* v217: ☀️🌙 luz según la hora (S.luz.el = altura del sol): de día igual que siempre; al amanecer y al atardecer cielo naranja y luz cálida; de noche cielo
+     oscuro con estrellas, luz azulada y baja (nunca negra: tiene que verse), faroles y ventanas prendidos */
+  const el=S.luz&&S.luz.el!=null?S.luz.el:.74, sst=(a,b,x)=>{ const t=Math.max(0,Math.min(1,(x-a)/(b-a))); return t*t*(3-2*t); };
+  const DIA=sst(-.12,.15,el), ROJO=Math.max(0,1-Math.abs(el-.03)/.16)*(1-gris1);
+  const skyT0=col(sc1.sky[0]), skyB0=mix(col(sc1.sky[1]),[.5,.54,.58],gris1*.8);
+  const skyT=mix(mix([.03,.05,.13],skyT0,DIA),[.33,.36,.58],ROJO*.7), skyH=mix(mix([.09,.12,.22],skyB0,DIA),[.98,.6,.36],ROJO*.75);
+  const tint=mix(mix([.36,.42,.62],[1,1,1],DIA),[1.06,.84,.66],ROJO*.75);
+  const iC=Math.max(0,Math.min(N-1,Math.round((d-Ds)/G))), tunel=hayInf&&IT[iC]>.5;
+  // ☁️ sombras de nubes que se corren por el suelo (con el clima: según cuánto nublado; sin datos, algunas; muy nublado: casi parejo; de noche no)
+  const ncl=W1?(W1.nubes||0):35, uCl=sc.decor==='stands'||tunel?0:DIA*(ncl>85?.1:.32*Math.min(1,ncl/60));
+  // 🐦 pájaros: bandadas fijas en el mundo (una cada tanto, cada 150 m de recorrido), dando vueltas y aleteando; de día
+  if(DIA>.4&&!tunel&&sc.decor!=='stands'){ const D1=Ds+(N-2)*G;
+    for(let k=Math.floor((d-80)/150);k<=Math.floor((d+380)/150);k++){ if(hash(k*3.7+.2)>.45) continue; const D0=k*150+75; if(D0<Ds+G||D0>D1) continue;
+      const c=atD(D0), rbx=Math.cos(c.b), rbz=-Math.sin(c.b), off=(hash(k*1.3)-.5)*90, h0=c.y+16+hash(k*2.1)*24, R=10+hash(k*4.4)*12, nb=3+Math.floor(hash(k*5.3)*5), w0=.3+.15*hash(k*6.1);
+      for(let j=0;j<nb;j++){ const an=tNow*w0+j*.85+k, cx=c.x+rbx*off, cz=c.z+rbz*off, p=[cx+Math.cos(an)*R,h0+Math.sin(tNow*.6+j*1.3)*2.5,cz+Math.sin(an)*R];
+        const fw=[-Math.sin(an),0,Math.cos(an)], ax=[Math.cos(an),0,Math.sin(an)], fl=Math.sin(tNow*9+j*1.7+k)*.3, sp=.62;
+        const tipL=[p[0]+ax[0]*sp,p[1]+fl,p[2]+ax[2]*sp], tipR=[p[0]-ax[0]*sp,p[1]+fl,p[2]-ax[2]*sp], nose=[p[0]+fw[0]*.22,p[1],p[2]+fw[2]*.22], cola=[p[0]-fw[0]*.18,p[1]+.03,p[2]-fw[2]*.18];
+        tri(A,nose,cola,tipL,[.13,.13,.15],1); tri(A,nose,cola,tipR,[.13,.13,.15],1); } } }
+  return {at,A,Sh,st:st_,org:[Cx,Cz],uCl,tint,skyT,skyH,dia:DIA,wind:[Math.sin(wD1),Math.cos(wD1),W1?TW1:tNow],sun:sunV,luzK:(S.luz?S.luz.k:1)*(hayInf?(1-.65*IT[iC]):1),camB:atD(d).b,cam:(()=>{
+    // v217: 🎥 sensación de velocidad: la imagen se abre un poco cuanto más rápido vas, vibra en tierra o empedrado, la cámara de atrás te sigue con un
+    // resorte (en las curvas se abre) y en el sprint final (últimos 400 m, apretando) se acerca
+    const now=performance.now(); let cs=CAMSM; if(!cs||cs.k!==S.key||cs.m!==S.camMode||now<cs.t||now-cs.t>500){ cs=CAMSM={k:S.key,m:S.camMode,t:now,e:null,fv:0,cl:0}; }
+    const dt=Math.min(.1,(now-cs.t)/1000), vv=Math.max(0,S.v||0); cs.t=now;
+    cs.fv+=(Math.max(0,Math.min(1,(vv-7)/9))-cs.fv)*(1-Math.exp(-dt/.9));
+    const vl=VL[iC], tierra=!!(vl&&vl.unp), sa=(tierra?.03:.004)*Math.min(1,vv/8), sacu=sa*(Math.sin(now/1000*41)+.6*Math.sin(now/1000*27.3+1));
+    if(S.camMode===1){ const e0=at(-15), w=at(26); return {eye:[e0.x,e0.y+13,e0.z],tgt:[w.x,w.y,w.z],fov:55+6*cs.fv}; }          // v202: alta (como un dron, de atrás y de arriba)
     if(S.camMode===3){ const e0=at(6.5), w=at(0); return {eye:[e0.x,e0.y+1.7,e0.z],tgt:[w.x,w.y+.85,w.z],fov:55}; }        // v204: frontal (de frente, mirándote)
     if(S.camMode===4) return camDron(S,at,gHc);                                                                                  // v204: dron (tomas que se encadenan, como Kayak)
-    if(S.camMode===2){ const e=P3(0,1.62,.36), w=at(22); return {eye:e,tgt:[w.x,w.y+1.25,w.z],fov:68}; }                   // v202: primera persona (a la altura de los ojos)
-    const e0=at(-4.6),w=at(16),w2=at(34),gr=(w2.y-e0.y)/38.6, ey=e0.y+2.15; return {eye:[e0.x,ey,e0.z],tgt:[w.x,ey+20.6*gr*.85-.5,w.z]};})(),fog:skyB1,skyA:col(sc1.sky[0]),skyB:skyB1,fogK:(sc1.bruma||1)*(W1?1+(wet1?1.6+Math.min(2,W1.lluvia*.5):0)+(W1.nubes||0)/100*.35:1),W:W1,TW:TW1};
+    if(S.camMode===2){ const e=P3(0,1.62,.36), w=at(22); e[1]+=sacu*1.5; return {eye:e,tgt:[w.x,w.y+1.25+sacu,w.z],fov:68+8*cs.fv}; }                   // v202: primera persona (a la altura de los ojos)
+    const fin=S.total?S.total-d:1e9, rel=S.w&&S.ftp?S.w/S.ftp:0; cs.cl+=(((fin<400&&fin>-5&&rel>1.1)?1:0)-cs.cl)*(1-Math.exp(-dt/.8));
+    const atras=4.6-1.3*cs.cl, alto=2.15-.45*cs.cl, me=at(0), e0=at(-atras), w=at(16), w2=at(34), gr=(w2.y-e0.y)/(34+atras), ey=e0.y+alto;
+    let eye=[e0.x,ey,e0.z]; const tgt=[w.x,ey+(16+atras)*gr*.85-.5+sacu*.6,w.z];
+    const eR=[eye[0]-me.x,eye[1]-me.y,eye[2]-me.z]; if(!cs.e) cs.e=eR.slice(); const kk=1-Math.exp(-dt/.22); for(let i=0;i<3;i++) cs.e[i]+=(eR[i]-cs.e[i])*kk;
+    eye=[me.x+cs.e[0],me.y+cs.e[1]+sacu,me.z+cs.e[2]];
+    return {eye,tgt,fov:52+9*cs.fv};})(),fog:skyH,skyA:skyT,skyB:skyH,fogK:(sc1.bruma||1)*(W1?1+(wet1?1.6+Math.min(2,W1.lluvia*.5):0)+(W1.nubes||0)/100*.35:1),W:W1,TW:TW1};
   };
   return {DA:DAn,REB,st:st_,frame};
 }
 // v216: pose de cada ciclista, que cambia de a poco: st = de pie (0-1), ef = esfuerzo (0-1), dr = manos abajo (0-1)
+let CAMSM=null;   // v217: estado de la cámara (resorte, apertura, acercamiento)
 const POSE=new Map();
 function pose(o,pitch,vv){
   const key=o.key||'x', now=performance.now(); let p=POSE.get(key);
@@ -4507,12 +4571,16 @@ function draw(ctx,w,h,S){
     gl.viewport(0,0,W,H);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.useProgram(prog);
     gl.uniform3fv(U.uSun,m.sun);gl.uniform1f(U.uL,m.luzK);gl.uniform1f(U.uAl,1);gl.uniform3fv(U.uWind,m.wind);
-    // cielo en 2D (degradé hasta la altura del horizonte aproximada) y encima el 3D
-    const sg=ctx.createLinearGradient(0,0,0,h*.62);sg.addColorStop(0,S.sc.sky[0]);sg.addColorStop(1,S.sc.sky[1]);ctx.fillStyle=sg;ctx.fillRect(0,0,w,h);
-    if(typeof luzSol==='function'&&S.luz&&S.luz.k>.3){ const sv=LUZ.k; LUZ.k=S.luz.k; try{luzSol(ctx,w,h*.46,m.camB,h*1.03);}catch(_){} LUZ.k=sv; }
+    gl.uniform3fv(U.uO,[m.org[0],m.org[1],performance.now()/1000%100000]);gl.uniform1f(U.uCl,m.uCl);gl.uniform3fv(U.uTint,m.tint);   // v217
+    // cielo en 2D (degradé hasta la altura del horizonte aproximada) y encima el 3D. v217: colores según la hora; de noche, estrellas
+    const rgb=c=>'rgb('+c.map(v=>Math.round(Math.max(0,Math.min(1,v))*255)).join(',')+')';
+    const sg=ctx.createLinearGradient(0,0,0,h*.62);sg.addColorStop(0,rgb(m.skyA));sg.addColorStop(1,rgb(m.skyB));ctx.fillStyle=sg;ctx.fillRect(0,0,w,h);
+    if(m.dia<.5){ ctx.fillStyle='rgba(255,255,240,'+(.85*(1-m.dia*2)).toFixed(2)+')'; const off=m.camB/(Math.PI*2);
+      for(let i=0;i<70;i++){ const x=((hash(i*1.7)-off*3)%1+1)%1*w, y=hash(i*3.1)*h*.42, r=hash(i*5.3)>.85?1.4:.8; ctx.fillRect(x,y,r,r); } }
+    if(typeof luzSol==='function'&&S.luz&&S.luz.k>.3&&(S.luz.el==null||S.luz.el>-.02)){ const sv=LUZ.k, sa=LUZ.az; LUZ.k=S.luz.k; LUZ.az=S.luz.az; try{luzSol(ctx,w,h*.46,m.camB,h*1.03);}catch(_){} LUZ.k=sv; LUZ.az=sa; }
     if(m.W&&typeof wxCielo==='function'){ try{ wxCielo(ctx,w,h*.6,m.W,m.camB,m.TW,h*1.03); }catch(_){} }
     const G_=st.gpu, me=m.at(0), VPM=mul(VP,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,me.x,me.y,me.z,1]));   // v216: los cerros van con vos (están armados alrededor del comienzo del tramo)
-    flushG(G_.M,VPM,m.fog,.00012*m.fogK);flushG(G_.A,VP,m.fog,.00085*m.fogK);flush(m.A,VP,m.fog,.00085*m.fogK);flushG(G_.AW,VP,m.fog,.00028*m.fogK);
+    gl.uniform1f(U.uCl,0);flushG(G_.M,VPM,m.fog,.00012*m.fogK);gl.uniform1f(U.uCl,m.uCl);   /* v217: los cerros lejanos sin sombras de nubes (están armados alrededor tuyo) */flushG(G_.A,VP,m.fog,.00085*m.fogK);flush(m.A,VP,m.fog,.00085*m.fogK);flushG(G_.AW,VP,m.fog,.00028*m.fogK);
     gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-2,-60);flushG(G_.R,VP,m.fog,.00085*m.fogK);
     if((G_.Sh||m.Sh.length)&&m.luzK>.1){gl.polygonOffset(-5,-150);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.depthMask(false);gl.uniform1f(U.uAl,.34*m.luzK);flushG(G_.Sh,VP,m.fog,.00085*m.fogK);flush(m.Sh,VP,m.fog,.00085*m.fogK);gl.depthMask(true);gl.disable(gl.BLEND);gl.uniform1f(U.uAl,1);}
     gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -6414,7 +6482,7 @@ function drawRepRoad(st){
     const sc=sceneAt(repRouteName,camD), ex=glRutaExtra(repRouteName,sc), tot=replayRoute.dist[replayRoute.dist.length-1];
     const others=st.filter(x=>x.r!==camRacer&&x.d-camD>=-glCamAtrasM());
     const riders=others.map(x=>({s:x.d-camD,lat:1.1*laneSignFor(x.r),color:x.r.color,crank:x.r.crank,w:x.p}));
-    if(GLR.draw(ctx,w,h,{key:"r|"+repRouteName+"|"+tot,d:camD,w:cam.p,ftp:ftpVal(),bFn:d=>bearingRoute(replayRoute,d),eFn:d=>eleRoute(replayRoute,d),sc:sceneSuave(repRouteName,camD,sc),scFn:dd=>sceneAt(repRouteName,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:camRacer.crank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,luz:ex.luz,riders,jersey:camRacer.color})){
+    if(GLR.draw(ctx,w,h,{key:"r|"+repRouteName+"|"+tot,d:camD,total:tot,w:cam.p,ftp:ftpVal(),bFn:d=>bearingRoute(replayRoute,d),eFn:d=>eleRoute(replayRoute,d),sc:sceneSuave(repRouteName,camD,sc),scFn:dd=>sceneAt(repRouteName,Math.max(0,dd)),estilo:ex.estilo,camMode:glCam(),crank:camRacer.crank,gs:ex.gs,hz:ex.hz,land:ex.land,infra:ex.infra,lin:ex.lin,cost:ex.cost,mar:ex.mar,luz:ex.luz,riders,jersey:camRacer.color})){
       const pr=GLR.proj(); glMarcas(ctx,others.map((x,i)=>{ const p=pr[i]; if(!p) return null; const g=Math.round(x.d-camD); return {x:p.x,y:p.y,color:x.r.color,txt:(g>=0?"+":"")+g+" m",gap:g}; }));   // v206
       return; }
     if(!GLR.ok()) glRepFalla=true;
